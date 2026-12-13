@@ -11,9 +11,10 @@
     : null;
 
   const state = {
-    students: [], activities: [], holidays: [], recentScans: [], metrics: new Map(),
-    settings: null, todayCount: 0, normalTodayCount: 0, historyPage: 0,
-    historyPageSize: 50, historyTotal: 0, historyRequest: 0, selectedMode: "admin"
+    students: [], activities: [], holidays: [], recentScans: [], todayScans: [], metrics: new Map(),
+    settings: null, todayCount: 0, normalTodayCount: 0, lateTodayCount: 0, earlyTodayCount: 0,
+    presentTodayCount: 0, currentStudent: null, historyPage: 0, historyPageSize: 50,
+    historyTotal: 0, historyRequest: 0, selectedMode: "admin"
   };
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => Array.from(document.querySelectorAll(selector));
@@ -77,6 +78,58 @@
     return `${values.hour}:${values.minute}`;
   }
 
+  function displayTime(date) {
+    return new Intl.DateTimeFormat("th-TH", {
+      timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).format(date);
+  }
+
+  function scanStatusLabel(scan) {
+    if (scan.scan_type === "departure") return scan.status === "early" ? "ออกก่อนเวลา" : "ออกตามเวลา";
+    return scan.status === "normal" ? "ปกติ" : "สาย";
+  }
+
+  function summarizeToday(scans) {
+    const arrivals = new Map();
+    const departures = new Map();
+    scans.forEach((scan) => {
+      const target = scan.scan_type === "departure" ? departures : arrivals;
+      const existing = target.get(scan.student_id);
+      if (!existing || (existing.activity_id !== null && scan.activity_id === null) ||
+        (existing.activity_id === scan.activity_id && scan.scanned_at < existing.scanned_at)) {
+        target.set(scan.student_id, scan);
+      }
+    });
+    const arrivalRecords = Array.from(arrivals.values());
+    const departureRecords = Array.from(departures.values());
+    const departed = new Set(departureRecords.map((scan) => scan.student_id));
+    return {
+      arrivals: arrivalRecords.length,
+      normal: arrivalRecords.filter((scan) => scan.status === "normal").length,
+      late: arrivalRecords.filter((scan) => scan.status === "late").length,
+      early: departureRecords.filter((scan) => scan.status === "early").length,
+      present: arrivalRecords.filter((scan) => !departed.has(scan.student_id)).length
+    };
+  }
+
+  function updateKioskClock() {
+    $("#kiosk-clock").textContent = displayTime(new Date());
+  }
+
+  async function loadTodayScans(today) {
+    const scans = [];
+    const pageSize = 1000;
+    for (let offset = 0; ; offset += pageSize) {
+      const page = requireSuccess(await db.from("scans")
+        .select("student_id,activity_id,scan_type,status,scanned_at")
+        .eq("scan_date", today)
+        .order("scanned_at")
+        .range(offset, offset + pageSize - 1)) || [];
+      scans.push(...page);
+      if (page.length < pageSize) return scans;
+    }
+  }
+
   function byStudentId(id) {
     return state.students.find((student) => student.student_id === id);
   }
@@ -129,6 +182,7 @@
     $("#kiosk-today").textContent = new Date().toLocaleDateString("th-TH", {
       timeZone: "Asia/Bangkok", weekday: "long", year: "numeric", month: "long", day: "numeric"
     });
+    updateKioskClock();
     $("#card-input").disabled = mode !== "admin";
     $("#scan-form button").disabled = mode !== "admin";
     $("#kiosk-card-input").disabled = mode !== "scanner";
@@ -138,15 +192,13 @@
 
   async function loadData() {
     const today = todayKey(new Date());
-    const [students, activities, holidays, settings, metrics, recentScans, todayCount, normalTodayCount] = await Promise.all([
+    const [students, activities, holidays, settings, metrics, recentScans] = await Promise.all([
       db.from("students").select("*").order("student_id").range(0, 9999),
       db.from("activities").select("*").order("name").range(0, 9999),
       db.from("holidays").select("*").order("holiday_date").range(0, 9999),
       db.from("app_settings").select("*").eq("id", 1).single(),
       db.from("student_activity_metrics").select("*").range(0, 9999),
-      db.from("scans").select("*").order("scanned_at", { ascending: false }).range(0, 7),
-      db.from("scans").select("id", { count: "exact", head: true }).eq("scan_date", today),
-      db.from("scans").select("id", { count: "exact", head: true }).eq("scan_date", today).eq("status", "normal")
+      db.from("scans").select("*").order("scanned_at", { ascending: false }).range(0, 7)
     ]);
     state.students = requireSuccess(students) || [];
     state.activities = requireSuccess(activities) || [];
@@ -154,10 +206,13 @@
     state.settings = requireSuccess(settings);
     state.metrics = new Map((requireSuccess(metrics) || []).map((metric) => [metric.student_id, metric]));
     state.recentScans = requireSuccess(recentScans) || [];
-    requireSuccess(todayCount);
-    requireSuccess(normalTodayCount);
-    state.todayCount = todayCount.count || 0;
-    state.normalTodayCount = normalTodayCount.count || 0;
+    state.todayScans = await loadTodayScans(today);
+    const dailySummary = summarizeToday(state.todayScans);
+    state.todayCount = dailySummary.arrivals;
+    state.normalTodayCount = dailySummary.normal;
+    state.lateTodayCount = dailySummary.late;
+    state.earlyTodayCount = dailySummary.early;
+    state.presentTodayCount = dailySummary.present;
     renderAll();
     await renderHistory();
     if (state.selectedMode === "admin") {
@@ -174,6 +229,7 @@
     renderStudents();
     renderReports();
     renderRecentScans();
+    renderKioskSummary();
     renderActivities();
     renderHolidays();
     renderActivityOptions();
@@ -185,24 +241,63 @@
     $("#stat-today").textContent = state.todayCount;
     $("#stat-normal").textContent = state.normalTodayCount;
     $("#stat-cutoff").textContent = state.settings.cutoff_time.slice(0, 5);
+    $("#kiosk-present-count").textContent = state.presentTodayCount;
+    $("#kiosk-on-time-count").textContent = state.normalTodayCount;
+    $("#kiosk-late-count").textContent = state.lateTodayCount;
+    $("#kiosk-early-count").textContent = state.earlyTodayCount;
   }
 
   function renderRecentScans() {
     const scans = state.recentScans;
     $("#recent-scans").innerHTML = scans.length ? scans.map((scan) => {
       const student = byStudentId(scan.student_id);
-      return `<div class="recent-item"><div class="recent-main"><strong>${escapeHtml(student?.full_name || scan.student_id)}</strong><small>${escapeHtml(dateTimeLabel(scan.scanned_at))} · ${escapeHtml(activityName(scan.activity_id))}</small></div><span class="badge ${scan.status}">${scan.status === "normal" ? "ปกติ" : "สาย"}</span></div>`;
+      return `<div class="recent-item"><div class="recent-main"><strong>${escapeHtml(student?.full_name || scan.student_id)}</strong><small>${escapeHtml(dateTimeLabel(scan.scanned_at))} · ${scan.scan_type === "departure" ? "เวลาออก" : "เวลาเข้า"} · ${escapeHtml(activityName(scan.activity_id))}</small></div><span class="badge ${scan.status}">${escapeHtml(scanStatusLabel(scan))}</span></div>`;
     }).join("") : '<p class="muted">ยังไม่มีรายการ</p>';
+  }
+
+  function renderKioskSummary() {
+    const student = state.currentStudent;
+    $("#kiosk-student-name").textContent = student?.full_name || "รอแตะบัตร";
+    $("#kiosk-student-branch").textContent = student?.branch || "—";
+    $("#kiosk-student-level").textContent = student?.level || "—";
+    $("#kiosk-student-room").textContent = student?.room || "—";
+    $("#kiosk-student-number").textContent = student?.student_number || student?.student_id || "—";
+    if (!student) {
+      $("#kiosk-attendance-days").textContent = "—";
+      $("#kiosk-attendance-percent").textContent = "—";
+      $("#kiosk-record-time").textContent = "—";
+      $("#kiosk-record-type").textContent = "";
+      $("#kiosk-scan-instruction").textContent = "แตะครั้งแรกเพื่อลงเวลาเข้าเรียน";
+      return;
+    }
+    const metrics = studentMetrics(student);
+    $("#kiosk-attendance-days").textContent = metrics.days;
+    $("#kiosk-attendance-percent").textContent = metrics.percent.toFixed(1);
+    let lastScan = null;
+    state.todayScans.forEach((scan) => {
+      if (scan.student_id === student.student_id && (!lastScan || scan.scanned_at > lastScan.scanned_at)) lastScan = scan;
+    });
+    $("#kiosk-record-time").textContent = lastScan ? dateTimeLabel(lastScan.scanned_at) : "—";
+    $("#kiosk-record-type").textContent = lastScan
+      ? `${lastScan.scan_type === "departure" ? "เวลาออก" : "เวลาเข้า"} · ${scanStatusLabel(lastScan)}`
+      : "ยังไม่มีรายการวันนี้";
+    const hasArrival = state.todayScans.some((scan) => scan.student_id === student.student_id &&
+      scan.scan_type === "arrival" && scan.activity_id === null);
+    const hasDeparture = state.todayScans.some((scan) => scan.student_id === student.student_id &&
+      scan.scan_type === "departure" && scan.activity_id === null);
+    $("#kiosk-scan-instruction").textContent = !hasArrival
+      ? "แตะครั้งแรกเพื่อลงเวลาเข้าเรียน"
+      : hasDeparture ? "บันทึกเข้าและออกครบแล้ววันนี้" : "แตะอีกครั้งเพื่อลงเวลาออกจากโรงเรียน";
   }
 
   function renderStudents() {
     const query = ($("#student-search")?.value || "").trim().toLocaleLowerCase();
     const filtered = state.students.filter((student) =>
-      [student.student_id, student.full_name, student.class_name, student.card_uid]
+      [student.student_id, student.student_number, student.full_name, student.branch, student.level, student.room, student.class_name, student.card_uid]
         .some((value) => String(value || "").toLocaleLowerCase().includes(query)));
     $("#students-table").innerHTML = filtered.length ? filtered.map((student) =>
-      `<tr><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.class_name)}</td><td>${escapeHtml(student.card_uid)}</td><td><span class="badge ${student.active ? "normal" : "inactive"}">${student.active ? "ใช้งาน" : "ปิดใช้"}</span></td><td><button class="row-action student-toggle" data-id="${escapeHtml(student.student_id)}" data-active="${student.active}" type="button">${student.active ? "ปิดใช้" : "เปิดใช้"}</button></td></tr>`
-    ).join("") : '<tr><td colspan="6">ไม่พบรายชื่อนักเรียน</td></tr>';
+      `<tr><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.branch)}</td><td>${escapeHtml(student.level)}</td><td>${escapeHtml(student.room)}</td><td>${escapeHtml(student.student_number)}</td><td>${escapeHtml(student.class_name)}</td><td>${escapeHtml(student.card_uid)}</td><td><span class="badge ${student.active ? "normal" : "inactive"}">${student.active ? "ใช้งาน" : "ปิดใช้"}</span></td><td><button class="row-action student-toggle" data-id="${escapeHtml(student.student_id)}" data-active="${student.active}" type="button">${student.active ? "ปิดใช้" : "เปิดใช้"}</button></td></tr>`
+    ).join("") : '<tr><td colspan="10">ไม่พบรายชื่อนักเรียน</td></tr>';
   }
 
   function expectedDays() {
@@ -243,7 +338,7 @@
   function renderReports() {
     if (!state.settings) return;
     const query = ($("#report-search")?.value || "").trim().toLocaleLowerCase();
-    const students = state.students.filter((student) => student.active && [student.student_id, student.full_name, student.class_name]
+    const students = state.students.filter((student) => student.active && [student.student_id, student.student_number, student.full_name, student.branch, student.level, student.room, student.class_name]
       .some((value) => String(value || "").toLocaleLowerCase().includes(query)));
     $("#report-policy").textContent = `ร้อยละคิดจากวันที่สแกนปกติ ÷ วันทำการ ${expectedDays()} วัน · ปกติเมื่อสแกนไม่เกิน ${state.settings.cutoff_time.slice(0, 5)} น.`;
     $("#reports-table").innerHTML = students.length ? students.map((student) => {
@@ -259,7 +354,7 @@
     if (search) {
       const needle = search.toLocaleLowerCase();
       const matchingIds = state.students.filter((student) =>
-        [student.student_id, student.full_name, student.class_name]
+        [student.student_id, student.student_number, student.full_name, student.branch, student.level, student.room, student.class_name]
           .some((value) => String(value || "").toLocaleLowerCase().includes(needle)))
         .map((student) => student.student_id);
       if (!matchingIds.length) return null;
@@ -278,7 +373,7 @@
     const request = historyQuery(from, to, query, offset, state.historyPageSize);
     if (!request) {
       state.historyTotal = 0;
-      $("#history-table").innerHTML = '<tr><td colspan="6">ไม่พบประวัติการสแกน</td></tr>';
+      $("#history-table").innerHTML = '<tr><td colspan="7">ไม่พบประวัติการสแกน</td></tr>';
       updateHistoryPagination(0);
       return;
     }
@@ -289,12 +384,12 @@
       state.historyTotal = result.count || 0;
       $("#history-table").innerHTML = scans.length ? scans.map((scan) => {
         const student = byStudentId(scan.student_id);
-        return `<tr><td>${escapeHtml(dateTimeLabel(scan.scanned_at))}</td><td>${escapeHtml(scan.student_id)}</td><td>${escapeHtml(student?.full_name || "ไม่พบรายชื่อ")}</td><td>${escapeHtml(student?.class_name || "")}</td><td>${escapeHtml(activityName(scan.activity_id))}</td><td><span class="badge ${scan.status}">${scan.status === "normal" ? "ปกติ" : "สาย"}</span></td></tr>`;
-      }).join("") : '<tr><td colspan="6">ไม่พบประวัติการสแกน</td></tr>';
+        return `<tr><td>${escapeHtml(dateTimeLabel(scan.scanned_at))}</td><td>${escapeHtml(scan.student_id)}</td><td>${escapeHtml(student?.full_name || "ไม่พบรายชื่อ")}</td><td>${escapeHtml(student?.class_name || "")}</td><td>${scan.scan_type === "departure" ? "ออก" : "เข้า"}</td><td>${escapeHtml(activityName(scan.activity_id))}</td><td><span class="badge ${scan.status}">${escapeHtml(scanStatusLabel(scan))}</span></td></tr>`;
+      }).join("") : '<tr><td colspan="7">ไม่พบประวัติการสแกน</td></tr>';
       updateHistoryPagination(scans.length);
     } catch (error) {
       if (requestId === state.historyRequest) {
-        $("#history-table").innerHTML = `<tr><td colspan="6">โหลดประวัติไม่สำเร็จ: ${escapeHtml(error.message)}</td></tr>`;
+        $("#history-table").innerHTML = `<tr><td colspan="7">โหลดประวัติไม่สำเร็จ: ${escapeHtml(error.message)}</td></tr>`;
         updateHistoryPagination(0);
       }
     }
@@ -336,6 +431,7 @@
     $("#period-start").value = settings.period_start;
     $("#period-end").value = settings.period_end;
     $("#cutoff-time").value = settings.cutoff_time.slice(0, 5);
+    $("#dismissal-time").value = settings.dismissal_time.slice(0, 5);
     const weekdays = new Set(settings.weekdays || []);
     $$('input[name="weekday"]').forEach((input) => { input.checked = weekdays.has(Number(input.value)); });
     $("#require-days").checked = settings.require_days;
@@ -402,21 +498,50 @@
     const resultSelector = isKiosk ? "#kiosk-scan-result" : "#scan-result";
     const cardUid = input.value.trim();
     if (!cardUid) return;
+    if (isKiosk) {
+      state.currentStudent = null;
+      renderKioskSummary();
+    }
     setScanResult("กำลังตรวจสอบบัตร...", "", resultSelector);
     try {
-      const lookup = await db.from("students").select("student_id,full_name,active").eq("card_uid", cardUid).maybeSingle();
+      const lookup = await db.from("students")
+        .select("student_id,student_number,full_name,branch,level,room,class_name,active")
+        .eq("card_uid", cardUid).maybeSingle();
       const student = requireSuccess(lookup);
       if (!student || !student.active) {
         setScanResult(student ? `บัตรของ ${student.full_name} ถูกปิดใช้งาน` : "ไม่พบรหัสบัตรนี้ในรายชื่อนักเรียน", "error", resultSelector);
         return;
       }
+      if (isKiosk) {
+        state.currentStudent = student;
+        renderKioskSummary();
+      }
       const now = new Date();
-      const status = localTime(now) <= state.settings.cutoff_time.slice(0, 5) ? "normal" : "late";
+      const scanDate = todayKey(now);
+      let scanType = "arrival";
+      if (isKiosk) {
+        const existing = requireSuccess(await db.from("scans").select("scan_type,activity_id")
+          .eq("student_id", student.student_id).eq("scan_date", scanDate));
+        const hasArrival = existing.some((scan) => scan.scan_type === "arrival" && scan.activity_id === null);
+        const hasDeparture = existing.some((scan) => scan.scan_type === "departure" && scan.activity_id === null);
+        if (hasArrival && hasDeparture) {
+          state.currentStudent = student;
+          renderKioskSummary();
+          setScanResult(`${student.full_name} บันทึกเวลาเข้าและออกครบแล้ววันนี้`, "warning", resultSelector);
+          return;
+        }
+        scanType = hasArrival ? "departure" : "arrival";
+      }
+      const currentTime = localTime(now);
+      const status = scanType === "departure"
+        ? (currentTime < state.settings.dismissal_time.slice(0, 5) ? "early" : "normal")
+        : (currentTime <= state.settings.cutoff_time.slice(0, 5) ? "normal" : "late");
       const result = await db.from("scans").insert({
         student_id: student.student_id,
         activity_id: isKiosk ? null : ($("#scan-activity").value || null),
-        scan_date: todayKey(now),
+        scan_date: scanDate,
         scanned_at: now.toISOString(),
+        scan_type: scanType,
         status
       }).select("id").single();
       if (result.error) {
@@ -426,7 +551,12 @@
         }
         throw result.error;
       }
-      setScanResult(`${student.full_name} · ${status === "normal" ? "บันทึกแล้ว สถานะปกติ" : "บันทึกแล้ว สถานะสาย"}`, status === "normal" ? "success" : "warning", resultSelector);
+      state.currentStudent = student;
+      const statusMessage = scanType === "departure"
+        ? (status === "early" ? "ออกก่อนเวลา" : "ออกตามเวลา")
+        : (status === "normal" ? "มาปกติ" : "มาสาย");
+      setScanResult(`${student.full_name} · ${scanType === "departure" ? "บันทึกเวลาออกแล้ว" : "บันทึกเวลาเข้าแล้ว"} · ${statusMessage}`,
+        status === "normal" ? "success" : "warning", resultSelector);
       await loadData();
     } catch (error) {
       setScanResult(`บันทึกไม่สำเร็จ: ${error.message || "เกิดข้อผิดพลาด"}`, "error", resultSelector);
@@ -474,6 +604,10 @@
       const result = await db.from("students").insert({
         student_id: data.student_id.trim(),
         full_name: data.full_name.trim(),
+        branch: data.branch.trim(),
+        level: data.level.trim(),
+        room: data.room.trim(),
+        student_number: data.student_number.trim(),
         class_name: data.class_name.trim(),
         card_uid: data.card_uid.trim(),
         active: true
@@ -494,13 +628,18 @@
       const rows = parseCsv(await file.text());
       const headers = rows.shift().map((header) => header.trim().toLowerCase());
       const required = ["student_id", "full_name", "class_name", "card_uid"];
-      const indexes = Object.fromEntries(required.map((name) => [name, headers.indexOf(name)]));
+      const optional = ["branch", "level", "room", "student_number"];
+      const indexes = Object.fromEntries([...required, ...optional].map((name) => [name, headers.indexOf(name)]));
       if (required.some((name) => indexes[name] < 0)) {
         throw new Error("หัวคอลัมน์ต้องเป็น student_id, full_name, class_name, card_uid");
       }
       const students = rows.map((row) => ({
         student_id: (row[indexes.student_id] || "").trim(),
         full_name: (row[indexes.full_name] || "").trim(),
+        branch: indexes.branch >= 0 ? (row[indexes.branch] || "").trim() : "",
+        level: indexes.level >= 0 ? (row[indexes.level] || "").trim() : "",
+        room: indexes.room >= 0 ? (row[indexes.room] || "").trim() : "",
+        student_number: indexes.student_number >= 0 ? (row[indexes.student_number] || "").trim() : "",
         class_name: (row[indexes.class_name] || "").trim(),
         card_uid: (row[indexes.card_uid] || "").trim(),
         active: true
@@ -529,11 +668,16 @@
       showToast("วันเริ่มภาคเรียนต้องไม่หลังวันสิ้นสุดภาคเรียน", true);
       return;
     }
+    if ($("#dismissal-time").value <= $("#cutoff-time").value) {
+      showToast("เวลาเลิกเรียนต้องอยู่หลังเวลาสิ้นสุดสถานะปกติ", true);
+      return;
+    }
     const settings = {
       id: 1,
       period_start: periodStart,
       period_end: periodEnd,
       cutoff_time: $("#cutoff-time").value,
+      dismissal_time: $("#dismissal-time").value,
       weekdays,
       require_days: $("#require-days").checked,
       min_days: Number($("#min-days").value),
@@ -588,8 +732,9 @@
   }
 
   function exportStudents() {
-    downloadCsv("students.csv", ["student_id", "full_name", "class_name", "card_uid", "active"],
-      state.students.map((student) => [student.student_id, student.full_name, student.class_name, student.card_uid, student.active ? "true" : "false"]));
+    downloadCsv("students.csv", ["student_id", "full_name", "branch", "level", "room", "student_number", "class_name", "card_uid", "active"],
+      state.students.map((student) => [student.student_id, student.full_name, student.branch, student.level, student.room,
+        student.student_number, student.class_name, student.card_uid, student.active ? "true" : "false"]));
   }
 
   function exportReports() {
@@ -615,11 +760,12 @@
         const scans = requireSuccess(await request) || [];
         scans.forEach((scan) => {
           const student = byStudentId(scan.student_id);
-          rows.push([scan.scan_date, scan.scanned_at, scan.student_id, student?.full_name || "", student?.class_name || "", activityName(scan.activity_id), scan.status === "normal" ? "ปกติ" : "สาย"]);
+          rows.push([scan.scan_date, scan.scanned_at, scan.scan_type === "departure" ? "ออก" : "เข้า",
+            scan.student_id, student?.full_name || "", student?.class_name || "", activityName(scan.activity_id), scanStatusLabel(scan)]);
         });
         if (scans.length < pageSize) break;
       }
-      downloadCsv("scan-history.csv", ["scan_date", "scanned_at", "student_id", "full_name", "class_name", "activity", "status"], rows);
+      downloadCsv("scan-history.csv", ["scan_date", "scanned_at", "scan_type", "student_id", "full_name", "class_name", "activity", "status"], rows);
     } catch (error) {
       showToast(`ส่งออกประวัติไม่สำเร็จ: ${error.message}`, true);
     }
@@ -718,6 +864,8 @@
 
   async function start() {
     attachEvents();
+    updateKioskClock();
+    window.setInterval(updateKioskClock, 1000);
     if (!ready || !clientFactory) {
       $("#login-message").textContent = "ยังไม่ได้ตั้งค่า Supabase: แก้ไข config.js และใส่ URL กับ publishable/anon key";
       $("#login-form").querySelectorAll("input,button").forEach((element) => { element.disabled = true; });
