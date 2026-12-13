@@ -1,0 +1,694 @@
+(() => {
+  "use strict";
+
+  const config = window.APP_CONFIG;
+  const clientFactory = window.supabase && window.supabase.createClient;
+  const ready = config && config.supabaseUrl && config.supabaseAnonKey &&
+    !config.supabaseUrl.includes("YOUR-PROJECT") &&
+    !config.supabaseAnonKey.includes("YOUR_SUPABASE");
+  const db = ready && clientFactory
+    ? clientFactory(config.supabaseUrl, config.supabaseAnonKey)
+    : null;
+
+  const state = {
+    students: [], activities: [], holidays: [], recentScans: [], metrics: new Map(),
+    settings: null, todayCount: 0, normalTodayCount: 0, historyPage: 0,
+    historyPageSize: 50, historyTotal: 0, historyRequest: 0
+  };
+  const $ = (selector) => document.querySelector(selector);
+  const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+  const loginView = $("#login-view");
+  const appView = $("#app-view");
+  let toastTimer;
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+  }
+
+  function showToast(message, isError) {
+    const toast = $("#toast");
+    toast.textContent = message;
+    toast.classList.toggle("error", Boolean(isError));
+    toast.classList.remove("hidden");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toast.classList.add("hidden"), 4000);
+  }
+
+  function setScanResult(message, kind) {
+    const result = $("#scan-result");
+    result.textContent = message;
+    result.className = `scan-result${kind ? ` ${kind}` : ""}`;
+  }
+
+  function todayKey(date) {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit"
+    }).formatToParts(date);
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return `${values.year}-${values.month}-${values.day}`;
+  }
+
+  function calendarKey(date) {
+    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+  }
+
+  function dateLabel(value) {
+    if (!value) return "—";
+    return new Date(`${value}T00:00:00Z`).toLocaleDateString("th-TH", {
+      timeZone: "UTC", year: "numeric", month: "short", day: "numeric"
+    });
+  }
+
+  function dateTimeLabel(value) {
+    return new Date(value).toLocaleString("th-TH", {
+      timeZone: "Asia/Bangkok", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+    });
+  }
+
+  function localTime(date) {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    }).formatToParts(date);
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return `${values.hour}:${values.minute}`;
+  }
+
+  function byStudentId(id) {
+    return state.students.find((student) => student.student_id === id);
+  }
+
+  function activityName(id) {
+    return state.activities.find((activity) => activity.id === id)?.name || "เช็กชื่อประจำวัน";
+  }
+
+  function requireSuccess(result) {
+    if (result.error) throw result.error;
+    return result.data;
+  }
+
+  function setActiveView(viewId) {
+    $$(".app-section").forEach((section) => section.classList.toggle("hidden", section.id !== viewId));
+    $$(".tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.view === viewId));
+    if (viewId === "reports-view") renderReports();
+    if (viewId === "history-view") renderHistory();
+    if (viewId === "students-view") renderStudents();
+  }
+
+  function showAuthenticatedUser(user) {
+    loginView.classList.add("hidden");
+    appView.classList.remove("hidden");
+    $("#account-bar").classList.remove("hidden");
+    $("#account-email").textContent = user.email || "ผู้ดูแล";
+    $("#card-input").disabled = true;
+    $("#scan-form button").disabled = true;
+    $("#today-label").textContent = new Date().toLocaleDateString("th-TH", {
+      timeZone: "Asia/Bangkok", weekday: "long", year: "numeric", month: "long", day: "numeric"
+    });
+    $("#card-input").focus();
+  }
+
+  async function loadData() {
+    const today = todayKey(new Date());
+    const [students, activities, holidays, settings, metrics, recentScans, todayCount, normalTodayCount] = await Promise.all([
+      db.from("students").select("*").order("student_id").range(0, 9999),
+      db.from("activities").select("*").order("name").range(0, 9999),
+      db.from("holidays").select("*").order("holiday_date").range(0, 9999),
+      db.from("app_settings").select("*").eq("id", 1).single(),
+      db.from("student_activity_metrics").select("*").range(0, 9999),
+      db.from("scans").select("*").order("scanned_at", { ascending: false }).range(0, 7),
+      db.from("scans").select("id", { count: "exact", head: true }).eq("scan_date", today),
+      db.from("scans").select("id", { count: "exact", head: true }).eq("scan_date", today).eq("status", "normal")
+    ]);
+    state.students = requireSuccess(students) || [];
+    state.activities = requireSuccess(activities) || [];
+    state.holidays = requireSuccess(holidays) || [];
+    state.settings = requireSuccess(settings);
+    state.metrics = new Map((requireSuccess(metrics) || []).map((metric) => [metric.student_id, metric]));
+    state.recentScans = requireSuccess(recentScans) || [];
+    requireSuccess(todayCount);
+    requireSuccess(normalTodayCount);
+    state.todayCount = todayCount.count || 0;
+    state.normalTodayCount = normalTodayCount.count || 0;
+    renderAll();
+    await renderHistory();
+    $("#card-input").disabled = false;
+    $("#scan-form button").disabled = false;
+  }
+
+  function renderAll() {
+    renderStats();
+    renderStudents();
+    renderReports();
+    renderRecentScans();
+    renderActivities();
+    renderHolidays();
+    renderActivityOptions();
+    populateSettings();
+  }
+
+  function renderStats() {
+    $("#stat-students").textContent = state.students.filter((student) => student.active).length;
+    $("#stat-today").textContent = state.todayCount;
+    $("#stat-normal").textContent = state.normalTodayCount;
+    $("#stat-cutoff").textContent = state.settings.cutoff_time.slice(0, 5);
+  }
+
+  function renderRecentScans() {
+    const scans = state.recentScans;
+    $("#recent-scans").innerHTML = scans.length ? scans.map((scan) => {
+      const student = byStudentId(scan.student_id);
+      return `<div class="recent-item"><div class="recent-main"><strong>${escapeHtml(student?.full_name || scan.student_id)}</strong><small>${escapeHtml(dateTimeLabel(scan.scanned_at))} · ${escapeHtml(activityName(scan.activity_id))}</small></div><span class="badge ${scan.status}">${scan.status === "normal" ? "ปกติ" : "สาย"}</span></div>`;
+    }).join("") : '<p class="muted">ยังไม่มีรายการ</p>';
+  }
+
+  function renderStudents() {
+    const query = ($("#student-search")?.value || "").trim().toLocaleLowerCase();
+    const filtered = state.students.filter((student) =>
+      [student.student_id, student.full_name, student.class_name, student.card_uid]
+        .some((value) => String(value || "").toLocaleLowerCase().includes(query)));
+    $("#students-table").innerHTML = filtered.length ? filtered.map((student) =>
+      `<tr><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.class_name)}</td><td>${escapeHtml(student.card_uid)}</td><td><span class="badge ${student.active ? "normal" : "inactive"}">${student.active ? "ใช้งาน" : "ปิดใช้"}</span></td><td><button class="row-action student-toggle" data-id="${escapeHtml(student.student_id)}" data-active="${student.active}" type="button">${student.active ? "ปิดใช้" : "เปิดใช้"}</button></td></tr>`
+    ).join("") : '<tr><td colspan="6">ไม่พบรายชื่อนักเรียน</td></tr>';
+  }
+
+  function expectedDays() {
+    const settings = state.settings;
+    if (!settings?.period_start || !settings?.period_end) return 0;
+    const weekdays = new Set(settings.weekdays || []);
+    const holidays = new Set(state.holidays.map((holiday) => holiday.holiday_date));
+    const cursor = new Date(`${settings.period_start}T00:00:00Z`);
+    const end = new Date(`${settings.period_end}T00:00:00Z`);
+    let days = 0;
+    while (cursor <= end) {
+      if (weekdays.has(cursor.getUTCDay()) && !holidays.has(calendarKey(cursor))) days += 1;
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return days;
+  }
+
+  function studentMetrics(student) {
+    const summary = state.metrics.get(student.student_id) || {};
+    const denominator = expectedDays();
+    const percent = denominator ? Math.min(100, Number(summary.normal_days || 0) * 100 / denominator) : 0;
+    const checks = [];
+    if (state.settings.require_days) checks.push(Number(summary.attendance_days || 0) >= state.settings.min_days);
+    if (state.settings.require_hours) checks.push(Number(summary.total_hours || 0) >= Number(state.settings.min_hours));
+    if (state.settings.require_activities) checks.push(Number(summary.activity_count || 0) >= state.settings.min_activities);
+    if (state.settings.require_percent) checks.push(percent >= Number(state.settings.min_percent));
+    return {
+      days: Number(summary.attendance_days || 0),
+      normal: Number(summary.normal_days || 0),
+      late: Number(summary.late_days || 0),
+      activities: Number(summary.activity_count || 0),
+      hours: Number(summary.total_hours || 0),
+      percent,
+      passed: checks.length > 0 && checks.every(Boolean)
+    };
+  }
+
+  function renderReports() {
+    if (!state.settings) return;
+    const query = ($("#report-search")?.value || "").trim().toLocaleLowerCase();
+    const students = state.students.filter((student) => student.active && [student.student_id, student.full_name, student.class_name]
+      .some((value) => String(value || "").toLocaleLowerCase().includes(query)));
+    $("#report-policy").textContent = `ร้อยละคิดจากวันที่สแกนปกติ ÷ วันทำการ ${expectedDays()} วัน · ปกติเมื่อสแกนไม่เกิน ${state.settings.cutoff_time.slice(0, 5)} น.`;
+    $("#reports-table").innerHTML = students.length ? students.map((student) => {
+      const metrics = studentMetrics(student);
+      return `<tr><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.class_name)}</td><td>${metrics.days}</td><td>${metrics.normal}</td><td>${metrics.late}</td><td>${metrics.percent.toFixed(1)}%</td><td>${metrics.activities} (${metrics.hours.toFixed(1)} ชม.)</td><td><span class="badge ${metrics.passed ? "pass" : "fail"}">${metrics.passed ? "ผ่าน" : "ไม่ผ่าน"}</span></td></tr>`;
+    }).join("") : '<tr><td colspan="9">ไม่พบรายชื่อนักเรียนที่เปิดใช้งาน</td></tr>';
+  }
+
+  function historyQuery(from, to, search, offset, limit) {
+    let query = db.from("scans").select("*", { count: "exact" }).order("scanned_at", { ascending: false });
+    if (from) query = query.gte("scan_date", from);
+    if (to) query = query.lte("scan_date", to);
+    if (search) {
+      const needle = search.toLocaleLowerCase();
+      const matchingIds = state.students.filter((student) =>
+        [student.student_id, student.full_name, student.class_name]
+          .some((value) => String(value || "").toLocaleLowerCase().includes(needle)))
+        .map((student) => student.student_id);
+      if (!matchingIds.length) return null;
+      query = query.in("student_id", matchingIds);
+    }
+    return query.range(offset, offset + limit - 1);
+  }
+
+  async function renderHistory() {
+    if (!state.settings) return;
+    const requestId = ++state.historyRequest;
+    const from = $("#history-from").value;
+    const to = $("#history-to").value;
+    const query = ($("#history-search").value || "").trim().toLocaleLowerCase();
+    const offset = state.historyPage * state.historyPageSize;
+    const request = historyQuery(from, to, query, offset, state.historyPageSize);
+    if (!request) {
+      state.historyTotal = 0;
+      $("#history-table").innerHTML = '<tr><td colspan="6">ไม่พบประวัติการสแกน</td></tr>';
+      updateHistoryPagination(0);
+      return;
+    }
+    try {
+      const result = await request;
+      if (requestId !== state.historyRequest) return;
+      const scans = requireSuccess(result) || [];
+      state.historyTotal = result.count || 0;
+      $("#history-table").innerHTML = scans.length ? scans.map((scan) => {
+        const student = byStudentId(scan.student_id);
+        return `<tr><td>${escapeHtml(dateTimeLabel(scan.scanned_at))}</td><td>${escapeHtml(scan.student_id)}</td><td>${escapeHtml(student?.full_name || "ไม่พบรายชื่อ")}</td><td>${escapeHtml(student?.class_name || "")}</td><td>${escapeHtml(activityName(scan.activity_id))}</td><td><span class="badge ${scan.status}">${scan.status === "normal" ? "ปกติ" : "สาย"}</span></td></tr>`;
+      }).join("") : '<tr><td colspan="6">ไม่พบประวัติการสแกน</td></tr>';
+      updateHistoryPagination(scans.length);
+    } catch (error) {
+      if (requestId === state.historyRequest) {
+        $("#history-table").innerHTML = `<tr><td colspan="6">โหลดประวัติไม่สำเร็จ: ${escapeHtml(error.message)}</td></tr>`;
+        updateHistoryPagination(0);
+      }
+    }
+  }
+
+  function updateHistoryPagination(pageLength) {
+    const totalPages = Math.ceil(state.historyTotal / state.historyPageSize);
+    $("#history-page-label").textContent = state.historyTotal
+      ? `หน้า ${state.historyPage + 1} จาก ${totalPages} · ${state.historyTotal} รายการ`
+      : "ไม่มีรายการ";
+    $("#history-previous").disabled = state.historyPage === 0;
+    $("#history-next").disabled = pageLength < state.historyPageSize ||
+      (state.historyPage + 1) * state.historyPageSize >= state.historyTotal;
+  }
+
+  function renderActivityOptions() {
+    const select = $("#scan-activity");
+    const selected = select.value;
+    select.innerHTML = '<option value="">เช็กชื่อประจำวัน</option>' + state.activities.map((activity) =>
+      `<option value="${escapeHtml(activity.id)}">${escapeHtml(activity.name)}</option>`).join("");
+    if (state.activities.some((activity) => activity.id === selected)) select.value = selected;
+  }
+
+  function renderActivities() {
+    $("#activity-list").innerHTML = state.activities.length ? state.activities.map((activity) =>
+      `<div class="manage-item"><span>${escapeHtml(activity.name)}<small>${Number(activity.hours).toFixed(1)} ชั่วโมง</small></span><button class="row-action activity-delete" data-id="${escapeHtml(activity.id)}" type="button">ลบ</button></div>`
+    ).join("") : '<p class="muted">ยังไม่มีกิจกรรม</p>';
+  }
+
+  function renderHolidays() {
+    $("#holiday-list").innerHTML = state.holidays.length ? state.holidays.map((holiday) =>
+      `<div class="manage-item"><span>${escapeHtml(holiday.label)}<small>${escapeHtml(dateLabel(holiday.holiday_date))}</small></span><button class="row-action holiday-delete" data-date="${escapeHtml(holiday.holiday_date)}" type="button">ลบ</button></div>`
+    ).join("") : '<p class="muted">ยังไม่ได้กำหนดวันหยุด</p>';
+  }
+
+  function populateSettings() {
+    const settings = state.settings;
+    if (!settings) return;
+    $("#period-start").value = settings.period_start;
+    $("#period-end").value = settings.period_end;
+    $("#cutoff-time").value = settings.cutoff_time.slice(0, 5);
+    const weekdays = new Set(settings.weekdays || []);
+    $$('input[name="weekday"]').forEach((input) => { input.checked = weekdays.has(Number(input.value)); });
+    $("#require-days").checked = settings.require_days;
+    $("#min-days").value = settings.min_days;
+    $("#require-hours").checked = settings.require_hours;
+    $("#min-hours").value = settings.min_hours;
+    $("#require-activities").checked = settings.require_activities;
+    $("#min-activities").value = settings.min_activities;
+    $("#require-percent").checked = settings.require_percent;
+    $("#min-percent").value = settings.min_percent;
+  }
+
+  function csvCell(value) {
+    const text = String(value == null ? "" : value);
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+
+  function downloadCsv(filename, headers, rows) {
+    const content = "\uFEFF" + [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [];
+    let value = "";
+    let quoted = false;
+    const input = text.replace(/^\uFEFF/, "");
+    for (let index = 0; index < input.length; index += 1) {
+      const char = input[index];
+      if (quoted && char === '"' && input[index + 1] === '"') {
+        value += '"';
+        index += 1;
+      } else if (char === '"') {
+        quoted = !quoted;
+      } else if (!quoted && char === ",") {
+        row.push(value.trim());
+        value = "";
+      } else if (!quoted && (char === "\n" || char === "\r")) {
+        if (char === "\r" && input[index + 1] === "\n") index += 1;
+        row.push(value.trim());
+        if (row.some(Boolean)) rows.push(row);
+        row = [];
+        value = "";
+      } else {
+        value += char;
+      }
+    }
+    row.push(value.trim());
+    if (row.some(Boolean)) rows.push(row);
+    if (quoted) throw new Error("ไฟล์ CSV มีเครื่องหมายอัญประกาศไม่ครบ");
+    return rows;
+  }
+
+  async function handleScan(event) {
+    event.preventDefault();
+    const input = $("#card-input");
+    const cardUid = input.value.trim();
+    if (!cardUid) return;
+    setScanResult("กำลังตรวจสอบบัตร...", "");
+    try {
+      const lookup = await db.from("students").select("student_id,full_name,active").eq("card_uid", cardUid).maybeSingle();
+      const student = requireSuccess(lookup);
+      if (!student || !student.active) {
+        setScanResult(student ? `บัตรของ ${student.full_name} ถูกปิดใช้งาน` : "ไม่พบรหัสบัตรนี้ในรายชื่อนักเรียน", "error");
+        return;
+      }
+      const now = new Date();
+      const status = localTime(now) <= state.settings.cutoff_time.slice(0, 5) ? "normal" : "late";
+      const result = await db.from("scans").insert({
+        student_id: student.student_id,
+        activity_id: $("#scan-activity").value || null,
+        scan_date: todayKey(now),
+        scanned_at: now.toISOString(),
+        status
+      }).select("id").single();
+      if (result.error) {
+        if (result.error.code === "23505") {
+          setScanResult(`${student.full_name} บันทึกการสแกนรายการนี้แล้ววันนี้`, "warning");
+          return;
+        }
+        throw result.error;
+      }
+      setScanResult(`${student.full_name} · ${status === "normal" ? "บันทึกแล้ว สถานะปกติ" : "บันทึกแล้ว สถานะสาย"}`, status === "normal" ? "success" : "warning");
+      await loadData();
+    } catch (error) {
+      setScanResult(`บันทึกไม่สำเร็จ: ${error.message || "เกิดข้อผิดพลาด"}`, "error");
+    } finally {
+      input.value = "";
+      input.focus();
+    }
+  }
+
+  async function handleLogin(event) {
+    event.preventDefault();
+    const message = $("#login-message");
+    message.textContent = "กำลังเข้าสู่ระบบ...";
+    let loginResult;
+    try {
+      loginResult = await db.auth.signInWithPassword({
+        email: $("#login-email").value.trim(),
+        password: $("#login-password").value
+      });
+    } catch (error) {
+      message.textContent = `เชื่อมต่อระบบไม่สำเร็จ: ${error.message}`;
+      return;
+    }
+    if (loginResult.error) {
+      message.textContent = `เข้าสู่ระบบไม่สำเร็จ: ${loginResult.error.message}`;
+      return;
+    }
+    message.textContent = "";
+    try {
+      const { data } = await db.auth.getUser();
+      showAuthenticatedUser(data.user);
+      await loadData();
+      $("#card-input").focus();
+    } catch (error) {
+      showToast(`โหลดข้อมูลไม่สำเร็จ: ${error.message}`, true);
+    }
+  }
+
+  async function handleStudentSubmit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = Object.fromEntries(new FormData(form).entries());
+    try {
+      const result = await db.from("students").insert({
+        student_id: data.student_id.trim(),
+        full_name: data.full_name.trim(),
+        class_name: data.class_name.trim(),
+        card_uid: data.card_uid.trim(),
+        active: true
+      });
+      requireSuccess(result);
+      form.reset();
+      await loadData();
+      showToast("เพิ่มรายชื่อนักเรียนแล้ว");
+    } catch (error) {
+      showToast(`เพิ่มรายชื่อไม่สำเร็จ: ${error.message}`, true);
+    }
+  }
+
+  async function handleStudentImport(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      const rows = parseCsv(await file.text());
+      const headers = rows.shift().map((header) => header.trim().toLowerCase());
+      const required = ["student_id", "full_name", "class_name", "card_uid"];
+      const indexes = Object.fromEntries(required.map((name) => [name, headers.indexOf(name)]));
+      if (required.some((name) => indexes[name] < 0)) {
+        throw new Error("หัวคอลัมน์ต้องเป็น student_id, full_name, class_name, card_uid");
+      }
+      const students = rows.map((row) => ({
+        student_id: (row[indexes.student_id] || "").trim(),
+        full_name: (row[indexes.full_name] || "").trim(),
+        class_name: (row[indexes.class_name] || "").trim(),
+        card_uid: (row[indexes.card_uid] || "").trim(),
+        active: true
+      })).filter((student) => student.student_id && student.full_name && student.card_uid);
+      if (!students.length) throw new Error("ไม่พบรายชื่อนักเรียนที่มีข้อมูลครบ");
+      requireSuccess(await db.from("students").upsert(students, { onConflict: "student_id" }));
+      await loadData();
+      showToast(`นำเข้าหรือปรับปรุงรายชื่อ ${students.length} รายการแล้ว`);
+    } catch (error) {
+      showToast(`นำเข้า CSV ไม่สำเร็จ: ${error.message}`, true);
+    } finally {
+      event.target.value = "";
+    }
+  }
+
+  async function handleSettingsSave(event) {
+    event.preventDefault();
+    const weekdays = $$('input[name="weekday"]:checked').map((input) => Number(input.value));
+    if (!weekdays.length) {
+      showToast("เลือกวันทำการอย่างน้อยหนึ่งวัน", true);
+      return;
+    }
+    const periodStart = $("#period-start").value;
+    const periodEnd = $("#period-end").value;
+    if (periodStart > periodEnd) {
+      showToast("วันเริ่มภาคเรียนต้องไม่หลังวันสิ้นสุดภาคเรียน", true);
+      return;
+    }
+    const settings = {
+      id: 1,
+      period_start: periodStart,
+      period_end: periodEnd,
+      cutoff_time: $("#cutoff-time").value,
+      weekdays,
+      require_days: $("#require-days").checked,
+      min_days: Number($("#min-days").value),
+      require_hours: $("#require-hours").checked,
+      min_hours: Number($("#min-hours").value),
+      require_activities: $("#require-activities").checked,
+      min_activities: Number($("#min-activities").value),
+      require_percent: $("#require-percent").checked,
+      min_percent: Number($("#min-percent").value),
+      updated_at: new Date().toISOString()
+    };
+    if (![settings.require_days, settings.require_hours, settings.require_activities, settings.require_percent].some(Boolean)) {
+      showToast("เปิดใช้เกณฑ์การผ่านอย่างน้อยหนึ่งข้อ", true);
+      return;
+    }
+    try {
+      requireSuccess(await db.from("app_settings").upsert(settings, { onConflict: "id" }));
+      await loadData();
+      showToast("บันทึกเกณฑ์และปฏิทินแล้ว");
+    } catch (error) {
+      showToast(`บันทึกการตั้งค่าไม่สำเร็จ: ${error.message}`, true);
+    }
+  }
+
+  async function handleHolidaySubmit(event) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+    try {
+      requireSuccess(await db.from("holidays").upsert({
+        holiday_date: data.holiday_date,
+        label: data.label.trim()
+      }, { onConflict: "holiday_date" }));
+      event.currentTarget.reset();
+      await loadData();
+      showToast("บันทึกวันหยุดแล้ว");
+    } catch (error) {
+      showToast(`บันทึกวันหยุดไม่สำเร็จ: ${error.message}`, true);
+    }
+  }
+
+  async function handleActivitySubmit(event) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+    try {
+      requireSuccess(await db.from("activities").insert({ name: data.name.trim(), hours: Number(data.hours) }));
+      event.currentTarget.reset();
+      await loadData();
+      showToast("เพิ่มกิจกรรมแล้ว");
+    } catch (error) {
+      showToast(`เพิ่มกิจกรรมไม่สำเร็จ: ${error.message}`, true);
+    }
+  }
+
+  function exportStudents() {
+    downloadCsv("students.csv", ["student_id", "full_name", "class_name", "card_uid", "active"],
+      state.students.map((student) => [student.student_id, student.full_name, student.class_name, student.card_uid, student.active ? "true" : "false"]));
+  }
+
+  function exportReports() {
+    const headers = ["student_id", "full_name", "class_name", "attendance_days", "normal_days", "late_days", "attendance_percent", "activities", "hours", "result"];
+    const rows = state.students.filter((student) => student.active).map((student) => {
+      const metrics = studentMetrics(student);
+      return [student.student_id, student.full_name, student.class_name, metrics.days, metrics.normal, metrics.late,
+        metrics.percent.toFixed(1), metrics.activities, metrics.hours.toFixed(1), metrics.passed ? "ผ่าน" : "ไม่ผ่าน"];
+    });
+    downloadCsv("activity-report.csv", headers, rows);
+  }
+
+  async function exportHistory() {
+    const from = $("#history-from").value;
+    const to = $("#history-to").value;
+    const query = ($("#history-search").value || "").trim().toLocaleLowerCase();
+    const rows = [];
+    const pageSize = 1000;
+    try {
+      for (let offset = 0; ; offset += pageSize) {
+        const request = historyQuery(from, to, query, offset, pageSize);
+        if (!request) break;
+        const scans = requireSuccess(await request) || [];
+        scans.forEach((scan) => {
+          const student = byStudentId(scan.student_id);
+          rows.push([scan.scan_date, scan.scanned_at, scan.student_id, student?.full_name || "", student?.class_name || "", activityName(scan.activity_id), scan.status === "normal" ? "ปกติ" : "สาย"]);
+        });
+        if (scans.length < pageSize) break;
+      }
+      downloadCsv("scan-history.csv", ["scan_date", "scanned_at", "student_id", "full_name", "class_name", "activity", "status"], rows);
+    } catch (error) {
+      showToast(`ส่งออกประวัติไม่สำเร็จ: ${error.message}`, true);
+    }
+  }
+
+  function attachEvents() {
+    $("#login-form").addEventListener("submit", handleLogin);
+    $("#scan-form").addEventListener("submit", handleScan);
+    $("#student-form").addEventListener("submit", handleStudentSubmit);
+    $("#student-csv").addEventListener("change", handleStudentImport);
+    $("#settings-form").addEventListener("submit", handleSettingsSave);
+    $("#holiday-form").addEventListener("submit", handleHolidaySubmit);
+    $("#activity-form").addEventListener("submit", handleActivitySubmit);
+    $("#student-search").addEventListener("input", renderStudents);
+    $("#report-search").addEventListener("input", renderReports);
+    $("#history-search").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        state.historyPage = 0;
+        renderHistory();
+      }
+    });
+    $("#history-previous").addEventListener("click", () => {
+      if (state.historyPage > 0) {
+        state.historyPage -= 1;
+        renderHistory();
+      }
+    });
+    $("#history-next").addEventListener("click", () => {
+      if ((state.historyPage + 1) * state.historyPageSize < state.historyTotal) {
+        state.historyPage += 1;
+        renderHistory();
+      }
+    });
+    $("#history-filter").addEventListener("click", () => {
+      state.historyPage = 0;
+      renderHistory();
+    });
+    $("#student-export").addEventListener("click", exportStudents);
+    $("#report-export").addEventListener("click", exportReports);
+    $("#history-export").addEventListener("click", exportHistory);
+    $$(".tab").forEach((tab) => tab.addEventListener("click", () => setActiveView(tab.dataset.view)));
+    $$("[data-go]").forEach((button) => button.addEventListener("click", () => setActiveView(button.dataset.go)));
+    $("#logout-button").addEventListener("click", async () => {
+      try {
+        const { error } = await db.auth.signOut();
+        if (error) showToast(`ออกจากระบบไม่สำเร็จ: ${error.message}`, true);
+        else window.location.reload();
+      } catch (error) {
+        showToast(`ออกจากระบบไม่สำเร็จ: ${error.message}`, true);
+      }
+    });
+    $("#students-table").addEventListener("click", async (event) => {
+      const button = event.target.closest(".student-toggle");
+      if (!button) return;
+      try {
+        requireSuccess(await db.from("students").update({ active: button.dataset.active !== "true" }).eq("student_id", button.dataset.id));
+        await loadData();
+        showToast("ปรับสถานะนักเรียนแล้ว");
+      } catch (error) {
+        showToast(`ปรับสถานะไม่สำเร็จ: ${error.message}`, true);
+      }
+    });
+    $("#holiday-list").addEventListener("click", async (event) => {
+      const button = event.target.closest(".holiday-delete");
+      if (!button || !window.confirm("ลบวันหยุดนี้หรือไม่?")) return;
+      try {
+        requireSuccess(await db.from("holidays").delete().eq("holiday_date", button.dataset.date));
+        await loadData();
+        showToast("ลบวันหยุดแล้ว");
+      } catch (error) {
+        showToast(`ลบวันหยุดไม่สำเร็จ: ${error.message}`, true);
+      }
+    });
+    $("#activity-list").addEventListener("click", async (event) => {
+      const button = event.target.closest(".activity-delete");
+      if (!button || !window.confirm("ลบกิจกรรมนี้หรือไม่? หากมีประวัติการสแกนที่ใช้อ้างอิง ระบบจะป้องกันการลบ")) return;
+      try {
+        requireSuccess(await db.from("activities").delete().eq("id", button.dataset.id));
+        await loadData();
+        showToast("ลบกิจกรรมแล้ว");
+      } catch (error) {
+        showToast(`ลบกิจกรรมไม่สำเร็จ: ${error.message}`, true);
+      }
+    });
+  }
+
+  async function start() {
+    attachEvents();
+    if (!ready || !clientFactory) {
+      $("#login-message").textContent = "ยังไม่ได้ตั้งค่า Supabase: แก้ไข config.js และใส่ URL กับ publishable/anon key";
+      $("#login-form").querySelectorAll("input,button").forEach((element) => { element.disabled = true; });
+      return;
+    }
+    try {
+      const { data, error } = await db.auth.getSession();
+      if (error) throw error;
+      if (data.session) {
+        showAuthenticatedUser(data.session.user);
+        await loadData();
+      }
+    } catch (error) {
+      showToast(`เชื่อมต่อระบบไม่สำเร็จ: ${error.message}`, true);
+    }
+  }
+
+  start();
+})();

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123b36">
+  <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="หน้าหลัก">
+      <span class="brand-mark">RF</span>
+      <span><strong>บันทึกกิจกรรม</strong><small>องค์การวิชาชีพ · 2569</small></span>
+    </a>
+    <div id="account-bar" class="account-bar hidden">
+      <span id="account-email"></span>
+      <button id="logout-button" class="button button-quiet" type="button">ออกจากระบบ</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <section id="login-view" class="login-layout">
+      <div class="login-intro">
+        <p class="eyebrow">STUDENT ACTIVITY · RFID</p>
+        <h1>บันทึกการเข้าร่วม<br>ได้อย่างเป็นระบบ</h1>
+        <p>สแกนบัตร RFID ตรวจสอบประวัติ และสรุปผลตามเกณฑ์กิจกรรมที่ผู้ดูแลกำหนด</p>
+        <div class="intro-points"><span>✓ จัดการวันหยุดและวันทำการ</span><span>✓ สรุปผลรายบุคคลและส่งออกข้อมูล</span></div>
+      </div>
+      <form id="login-form" class="panel login-panel">
+        <p class="eyebrow">ADMIN ACCESS</p>
+        <h2>เข้าสู่ระบบผู้ดูแล</h2>
+        <label>อีเมล<input id="login-email" type="email" autocomplete="username" required></label>
+        <label>รหัสผ่าน<input id="login-password" type="password" autocomplete="current-password" required></label>
+        <button class="button button-primary full-width" type="submit">เข้าสู่ระบบ</button>
+        <p id="login-message" class="form-message" role="status"></p>
+      </form>
+    </section>
+
+    <section id="app-view" class="hidden">
+      <div class="welcome-row">
+        <div><p class="eyebrow">STUDENT ACTIVITY MANAGEMENT</p><h1>ภาพรวมกิจกรรม</h1></div>
+        <span id="today-label" class="today-label"></span>
+      </div>
+      <nav class="tabs" aria-label="เมนูหลัก">
+        <button class="tab active" data-view="scan-view" type="button">สแกนบัตร</button>
+        <button class="tab" data-view="students-view" type="button">นักเรียน</button>
+        <button class="tab" data-view="reports-view" type="button">สรุปผล</button>
+        <button class="tab" data-view="history-view" type="button">ประวัติ</button>
+        <button class="tab" data-view="settings-view" type="button">ตั้งค่า</button>
+      </nav>
+
+      <section id="scan-view" class="app-section">
+        <div class="stats-grid">
+          <article class="stat-card"><span>นักเรียนในระบบ</span><strong id="stat-students">—</strong><small>รายชื่อที่เปิดใช้งาน</small></article>
+          <article class="stat-card"><span>สแกนวันนี้</span><strong id="stat-today">—</strong><small>รายการเช็กชื่อวันนี้</small></article>
+          <article class="stat-card"><span>ปกติก่อนเวลา</span><strong id="stat-normal">—</strong><small>สแกนไม่เกินเวลาที่กำหนด</small></article>
+          <article class="stat-card"><span>เกณฑ์เวลาปกติ</span><strong id="stat-cutoff">08:30</strong><small>ปรับได้ในการตั้งค่า</small></article>
+        </div>
+        <div class="scan-layout">
+          <article class="panel scan-panel">
+            <div class="section-heading"><div><p class="eyebrow">QUICK CHECK-IN</p><h2>สแกนบัตรนักเรียน</h2></div><span class="live-dot">พร้อมใช้งาน</span></div>
+            <p class="muted">เครื่องอ่าน USB แบบคีย์บอร์ดจะพิมพ์รหัสบัตรและกด Enter ให้อัตโนมัติ</p>
+            <form id="scan-form" class="scan-form">
+              <label for="card-input">รหัสบัตร RFID</label>
+              <div class="input-action"><input id="card-input" type="text" inputmode="none" autocomplete="off" placeholder="คลิกช่องนี้แล้วสแกนบัตร" required><button class="button button-primary" type="submit">บันทึก</button></div>
+            </form>
+            <div class="scan-options">
+              <label for="scan-activity">กิจกรรม (ไม่บังคับ)</label>
+              <select id="scan-activity"><option value="">เช็กชื่อประจำวัน</option></select>
+            </div>
+            <div id="scan-result" class="scan-result" role="status">โฟกัสช่องรหัสบัตรเพื่อเริ่มสแกน</div>
+          </article>
+          <article class="panel">
+            <div class="section-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>รายการล่าสุด</h2></div><button class="text-button" data-go="history-view" type="button">ดูทั้งหมด →</button></div>
+            <div id="recent-scans" class="recent-list"><p class="muted">ยังไม่มีรายการ</p></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="students-view" class="app-section hidden">
+        <div class="section-heading page-section-heading"><div><p class="eyebrow">STUDENT ROSTER</p><h2>จัดการรายชื่อนักเรียน</h2></div></div>
+        <div class="panel">
+          <form id="student-form" class="form-grid">
+            <label>รหัสนักเรียน<input name="student_id" required maxlength="40"></label>
+            <label>ชื่อ-นามสกุล<input name="full_name" required maxlength="160"></label>
+            <label>ชั้น/กลุ่ม<input name="class_name" maxlength="80"></label>
+            <label>รหัสบัตร RFID<input name="card_uid" required maxlength="120"></label>
+            <button class="button button-primary align-end" type="submit">เพิ่มนักเรียน</button>
+          </form>
+          <div class="toolbar"><input id="student-search" type="search" placeholder="ค้นหารหัส ชื่อ ชั้น หรือบัตร"><label class="file-button">นำเข้ารายชื่อ CSV<input id="student-csv" type="file" accept=".csv,text/csv"></label><button id="student-export" class="button button-secondary" type="button">ส่งออกรายชื่อ</button></div>
+          <div class="table-wrap"><table><thead><tr><th>รหัสนักเรียน</th><th>ชื่อ-นามสกุล</th><th>ชั้น/กลุ่ม</th><th>บัตร RFID</th><th>สถานะ</th><th></th></tr></thead><tbody id="students-table"></tbody></table></div>
+        </div>
+      </section>
+
+      <section id="reports-view" class="app-section hidden">
+        <div class="section-heading page-section-heading"><div><p class="eyebrow">ACTIVITY SUMMARY</p><h2>สรุปผลการเข้าร่วมกิจกรรม</h2></div><button id="report-export" class="button button-secondary" type="button">ส่งออกรายงาน CSV</button></div>
+        <div class="panel report-filter"><label>ค้นหานักเรียน<input id="report-search" type="search" placeholder="ชื่อ รหัส หรือชั้น"></label><p id="report-policy" class="muted"></p></div>
+        <div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>รหัส</th><th>ชื่อ-นามสกุล</th><th>ชั้น</th><th>วันเข้าร่วม</th><th>ปกติ</th><th>สาย</th><th>ร้อยละปกติ</th><th>กิจกรรม</th><th>ผล</th></tr></thead><tbody id="reports-table"></tbody></table></div></div>
+      </section>
+
+      <section id="history-view" class="app-section hidden">
+        <div class="section-heading page-section-heading"><div><p class="eyebrow">SCAN LOG</p><h2>ประวัติการสแกน</h2></div><button id="history-export" class="button button-secondary" type="button">ส่งออกประวัติ CSV</button></div>
+        <div class="panel">
+          <div class="toolbar history-filters"><label>ตั้งแต่<input id="history-from" type="date"></label><label>ถึง<input id="history-to" type="date"></label><input id="history-search" type="search" placeholder="ค้นหานักเรียน"><button id="history-filter" class="button button-primary" type="button">ค้นหา</button></div>
+          <div class="table-wrap"><table><thead><tr><th>วันและเวลา</th><th>รหัส</th><th>ชื่อ-นามสกุล</th><th>ชั้น</th><th>กิจกรรม</th><th>สถานะ</th></tr></thead><tbody id="history-table"></tbody></table></div>
+          <div class="pagination"><button id="history-previous" class="button button-secondary" type="button">← ก่อนหน้า</button><span id="history-page-label" class="muted"></span><button id="history-next" class="button button-secondary" type="button">ถัดไป →</button></div>
+        </div>
+      </section>
+
+      <section id="settings-view" class="app-section hidden">
+        <div class="section-heading page-section-heading"><div><p class="eyebrow">POLICY & CALENDAR</p><h2>ตั้งค่าเกณฑ์และวันหยุด</h2></div></div>
+        <div class="settings-grid">
+          <article class="panel">
+            <p class="eyebrow">PASSING POLICY</p><h3>เกณฑ์การผ่าน</h3>
+            <form id="settings-form" class="settings-form">
+              <label>วันที่เริ่มภาคเรียน<input id="period-start" type="date" required></label>
+              <label>วันที่สิ้นสุดภาคเรียน<input id="period-end" type="date" required></label>
+              <label>เวลาสิ้นสุดสถานะปกติ<input id="cutoff-time" type="time" required></label>
+              <fieldset><legend>วันทำการประจำสัปดาห์</legend><div class="weekday-list">
+                <label><input type="checkbox" name="weekday" value="1"> จ.</label><label><input type="checkbox" name="weekday" value="2"> อ.</label><label><input type="checkbox" name="weekday" value="3"> พ.</label><label><input type="checkbox" name="weekday" value="4"> พฤ.</label><label><input type="checkbox" name="weekday" value="5"> ศ.</label><label><input type="checkbox" name="weekday" value="6"> ส.</label><label><input type="checkbox" name="weekday" value="0"> อา.</label>
+              </div></fieldset>
+              <fieldset><legend>เงื่อนไขที่ต้องผ่าน (เลือกอย่างน้อยหนึ่งข้อ)</legend>
+                <label class="criterion"><input id="require-days" type="checkbox"><span>จำนวนวันเข้าร่วมขั้นต่ำ</span><input id="min-days" type="number" min="0" max="366" value="0"></label>
+                <label class="criterion"><input id="require-hours" type="checkbox"><span>จำนวนชั่วโมงขั้นต่ำ</span><input id="min-hours" type="number" min="0" max="10000" step="0.5" value="0"></label>
+                <label class="criterion"><input id="require-activities" type="checkbox"><span>จำนวนกิจกรรมขั้นต่ำ</span><input id="min-activities" type="number" min="0" max="500" value="0"></label>
+                <label class="criterion"><input id="require-percent" type="checkbox"><span>ร้อยละวันสแกนปกติขั้นต่ำ</span><input id="min-percent" type="number" min="0" max="100" value="0"><span>%</span></label>
+              </fieldset>
+              <p class="hint">จำนวนวันเข้าร่วมและร้อยละคำนวณจากวันทำการในช่วงภาคเรียน โดยไม่นับวันหยุด ร้อยละใช้จำนวนวันที่สแกนสถานะ “ปกติ” (ไม่เกินเวลาที่กำหนด) เทียบกับวันทำการทั้งหมด</p>
+              <button class="button button-primary" type="submit">บันทึกเกณฑ์</button>
+            </form>
+          </article>
+          <article class="panel">
+            <p class="eyebrow">HOLIDAY CALENDAR</p><h3>กำหนดวันหยุด</h3>
+            <form id="holiday-form" class="compact-form"><label>วันที่<input name="holiday_date" type="date" required></label><label>ชื่อวันหยุด<input name="label" maxlength="120" placeholder="เช่น วันหยุดราชการ" required></label><button class="button button-primary" type="submit">เพิ่มวันหยุด</button></form>
+            <div id="holiday-list" class="manage-list"></div>
+          </article>
+          <article class="panel">
+            <p class="eyebrow">ACTIVITY CATALOG</p><h3>กิจกรรมและชั่วโมง</h3>
+            <form id="activity-form" class="compact-form"><label>ชื่อกิจกรรม<input name="name" maxlength="160" required></label><label>ชั่วโมง<input name="hours" type="number" min="0" max="1000" step="0.5" value="1" required></label><button class="button button-primary" type="submit">เพิ่มกิจกรรม</button></form>
+            <div id="activity-list" class="manage-list"></div>
+          </article>
+        </div>
+      </section>
+    </section>
+    <div id="toast" class="toast hidden" role="status"></div>
+    <footer>ระบบบันทึกกิจกรรมองค์การวิชาชีพ <span>ข้อมูลจัดเก็บบนฐานข้อมูลออนไลน์ที่กำหนด</span></footer>
+  </main>
+</body>
+</html>
