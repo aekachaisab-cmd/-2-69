@@ -3,11 +3,20 @@ create extension if not exists pgcrypto;
 create table if not exists public.students (
   student_id text primary key,
   full_name text not null,
+  branch text not null default '',
+  level text not null default '',
+  room text not null default '',
+  student_number text not null default '',
   class_name text not null default '',
   card_uid text not null unique,
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
+
+alter table public.students add column if not exists branch text not null default '';
+alter table public.students add column if not exists level text not null default '';
+alter table public.students add column if not exists room text not null default '';
+alter table public.students add column if not exists student_number text not null default '';
 
 create table if not exists public.activities (
   id uuid primary key default gen_random_uuid(),
@@ -26,6 +35,7 @@ create table if not exists public.app_settings (
   period_start date not null default date_trunc('year', current_date)::date,
   period_end date not null default (date_trunc('year', current_date) + interval '1 year - 1 day')::date,
   cutoff_time time not null default '08:30',
+  dismissal_time time not null default '16:00',
   weekdays integer[] not null default array[1,2,3,4,5],
   require_days boolean not null default false,
   min_days integer not null default 0 check (min_days >= 0),
@@ -38,6 +48,8 @@ create table if not exists public.app_settings (
   updated_at timestamptz not null default now()
 );
 
+alter table public.app_settings add column if not exists dismissal_time time not null default '16:00';
+
 insert into public.app_settings (id) values (1) on conflict (id) do nothing;
 
 create table if not exists public.scans (
@@ -46,11 +58,21 @@ create table if not exists public.scans (
   activity_id uuid references public.activities(id) on update cascade on delete restrict,
   scan_date date not null,
   scanned_at timestamptz not null default now(),
-  status text not null check (status in ('normal','late'))
+  scan_type text not null default 'arrival',
+  status text not null check (status in ('normal','late','early'))
 );
 
-create unique index if not exists scans_one_per_student_day_activity
-  on public.scans (student_id, scan_date, (coalesce(activity_id, '00000000-0000-0000-0000-000000000000'::uuid)));
+alter table public.scans add column if not exists scan_type text not null default 'arrival';
+alter table public.scans drop constraint if exists scans_status_check;
+alter table public.scans add constraint scans_status_check
+  check (status in ('normal','late','early'));
+alter table public.scans drop constraint if exists scans_scan_type_check;
+alter table public.scans add constraint scans_scan_type_check
+  check (scan_type in ('arrival','departure'));
+
+drop index if exists public.scans_one_per_student_day_activity;
+create unique index if not exists scans_one_per_student_day_activity_type
+  on public.scans (student_id, scan_date, (coalesce(activity_id, '00000000-0000-0000-0000-000000000000'::uuid)), scan_type);
 
 create index if not exists scans_scan_date_idx on public.scans (scan_date desc);
 create index if not exists scans_student_date_idx on public.scans (student_id, scan_date desc);
@@ -62,6 +84,7 @@ with period_scans as (
   from public.scans s
   cross join public.app_settings cfg
   where cfg.id = 1
+    and s.scan_type = 'arrival'
     and s.scan_date between cfg.period_start and cfg.period_end
     and extract(dow from s.scan_date)::integer = any(cfg.weekdays)
     and not exists (
