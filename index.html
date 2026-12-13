@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#123b36">
+  <meta name="theme-color" content="#155c9a">
   <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
   <link rel="stylesheet" href="styles.css">
   <script src="config.js?v=2"></script>
@@ -23,21 +23,61 @@
   </header>
 
   <main class="page">
-    <section id="login-view" class="login-layout">
+    <section id="entry-view" class="entry-view">
+      <div class="entry-intro">
+        <p class="eyebrow">STUDENT ACTIVITY · RFID</p>
+        <h1>ระบบบันทึกกิจกรรม<br>องค์การวิชาชีพ</h1>
+        <p>เลือกหน้าที่ต้องการใช้งาน</p>
+      </div>
+      <div class="mode-grid">
+        <button class="mode-card scanner-mode" data-mode="scanner" type="button">
+          <span class="mode-icon" aria-hidden="true">RF</span>
+          <strong>หน้าแสกนบัตร</strong>
+          <span>เข้าสู่ระบบเพื่อเปิดเครื่องแสกนให้นักเรียนแตะบัตร</span>
+        </button>
+        <button class="mode-card admin-mode" data-mode="admin" type="button">
+          <span class="mode-icon" aria-hidden="true">ตั้งค่า</span>
+          <strong>หน้าผู้ดูแล</strong>
+          <span>จัดการรายชื่อ ประวัติ ผลกิจกรรม และตั้งค่าระบบ</span>
+        </button>
+      </div>
+    </section>
+
+    <section id="login-view" class="login-layout hidden">
       <div class="login-intro">
         <p class="eyebrow">STUDENT ACTIVITY · RFID</p>
-        <h1>บันทึกการเข้าร่วม<br>ได้อย่างเป็นระบบ</h1>
-        <p>สแกนบัตร RFID ตรวจสอบประวัติ และสรุปผลตามเกณฑ์กิจกรรมที่ผู้ดูแลกำหนด</p>
-        <div class="intro-points"><span>✓ จัดการวันหยุดและวันทำการ</span><span>✓ สรุปผลรายบุคคลและส่งออกข้อมูล</span></div>
+        <h1 id="login-heading">เข้าสู่ระบบ</h1>
+        <p id="login-description">ใช้บัญชีผู้ดูแลเพื่อเข้าใช้งาน</p>
       </div>
       <form id="login-form" class="panel login-panel">
-        <p class="eyebrow">ADMIN ACCESS</p>
-        <h2>เข้าสู่ระบบผู้ดูแล</h2>
-        <label>อีเมล<input id="login-email" type="email" autocomplete="username" required></label>
+        <button id="back-to-entry" class="text-button back-button" type="button">← กลับไปเลือกหน้า</button>
+        <p id="login-mode-label" class="eyebrow">ADMIN ACCESS</p>
+        <h2 id="login-title">เข้าสู่ระบบผู้ดูแล</h2>
+        <label>อีเมลบัญชีผู้ดูแล (Username)<input id="login-email" type="email" autocomplete="username" required></label>
         <label>รหัสผ่าน<input id="login-password" type="password" autocomplete="current-password" required></label>
-        <button class="button button-primary full-width" type="submit">เข้าสู่ระบบ</button>
+        <button id="login-submit" class="button button-primary full-width" type="submit">เข้าสู่ระบบ</button>
         <p id="login-message" class="form-message" role="status"></p>
       </form>
+    </section>
+
+    <section id="kiosk-view" class="kiosk-view hidden">
+      <div class="kiosk-heading">
+        <p class="eyebrow">STUDENT RFID CHECK-IN</p>
+        <h1>แตะบัตรเพื่อบันทึกกิจกรรม</h1>
+        <p id="kiosk-today" class="muted"></p>
+      </div>
+      <article class="panel kiosk-panel">
+        <span class="kiosk-wave" aria-hidden="true">RFID</span>
+        <p class="muted">แตะบัตรที่เครื่องอ่าน ระบบจะบันทึกการเข้าร่วมให้อัตโนมัติ</p>
+        <form id="kiosk-scan-form" class="scan-form" data-mode="scanner">
+          <label for="kiosk-card-input">รหัสบัตร RFID</label>
+          <div class="input-action">
+            <input id="kiosk-card-input" type="text" inputmode="none" autocomplete="off" placeholder="แตะบัตรที่เครื่องอ่าน" required>
+            <button class="button button-primary" type="submit">บันทึก</button>
+          </div>
+        </form>
+        <div id="kiosk-scan-result" class="scan-result" role="status" aria-live="polite">พร้อมรับการสแกน</div>
+      </article>
     </section>
 
     <section id="app-view" class="hidden">
@@ -64,7 +104,7 @@
           <article class="panel scan-panel">
             <div class="section-heading"><div><p class="eyebrow">QUICK CHECK-IN</p><h2>สแกนบัตรนักเรียน</h2></div><span class="live-dot">พร้อมใช้งาน</span></div>
             <p class="muted">เครื่องอ่าน USB แบบคีย์บอร์ดจะพิมพ์รหัสบัตรและกด Enter ให้อัตโนมัติ</p>
-            <form id="scan-form" class="scan-form">
+            <form id="scan-form" class="scan-form" data-mode="admin">
               <label for="card-input">รหัสบัตร RFID</label>
               <div class="input-action"><input id="card-input" type="text" inputmode="none" autocomplete="off" placeholder="คลิกช่องนี้แล้วสแกนบัตร" required><button class="button button-primary" type="submit">บันทึก</button></div>
             </form>

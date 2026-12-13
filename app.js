@@ -13,11 +13,13 @@
   const state = {
     students: [], activities: [], holidays: [], recentScans: [], metrics: new Map(),
     settings: null, todayCount: 0, normalTodayCount: 0, historyPage: 0,
-    historyPageSize: 50, historyTotal: 0, historyRequest: 0
+    historyPageSize: 50, historyTotal: 0, historyRequest: 0, selectedMode: "admin"
   };
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+  const entryView = $("#entry-view");
   const loginView = $("#login-view");
+  const kioskView = $("#kiosk-view");
   const appView = $("#app-view");
   let toastTimer;
 
@@ -36,8 +38,8 @@
     toastTimer = window.setTimeout(() => toast.classList.add("hidden"), 4000);
   }
 
-  function setScanResult(message, kind) {
-    const result = $("#scan-result");
+  function setScanResult(message, kind, selector) {
+    const result = $(selector || "#scan-result");
     result.textContent = message;
     result.className = `scan-result${kind ? ` ${kind}` : ""}`;
   }
@@ -96,17 +98,42 @@
     if (viewId === "students-view") renderStudents();
   }
 
-  function showAuthenticatedUser(user) {
+  function selectMode(mode) {
+    if (mode !== "scanner" && mode !== "admin") return;
+    state.selectedMode = mode;
+    entryView.classList.add("hidden");
+    loginView.classList.remove("hidden");
+    $("#login-heading").textContent = mode === "scanner" ? "เปิดหน้าแสกนบัตร" : "เข้าสู่ระบบผู้ดูแล";
+    $("#login-description").textContent = mode === "scanner"
+      ? "ใช้บัญชีผู้ดูแลเพื่อเปิดรับการแตะบัตร"
+      : "ใช้บัญชีผู้ดูแลเพื่อจัดการระบบ";
+    $("#login-mode-label").textContent = mode === "scanner" ? "RFID SCANNER ACCESS" : "ADMIN ACCESS";
+    $("#login-title").textContent = mode === "scanner" ? "เข้าสู่ระบบเพื่อเริ่มแสกน" : "เข้าสู่ระบบผู้ดูแล";
+    $("#login-submit").textContent = mode === "scanner" ? "เริ่มแสกนบัตร" : "เข้าสู่ระบบ";
+    $("#login-message").textContent = "";
+    $("#login-form").reset();
+    $("#login-email").focus();
+  }
+
+  function showAuthenticatedUser(user, mode) {
+    state.selectedMode = mode;
+    entryView.classList.add("hidden");
     loginView.classList.add("hidden");
-    appView.classList.remove("hidden");
+    appView.classList.toggle("hidden", mode !== "admin");
+    kioskView.classList.toggle("hidden", mode !== "scanner");
     $("#account-bar").classList.remove("hidden");
-    $("#account-email").textContent = user.email || "ผู้ดูแล";
-    $("#card-input").disabled = true;
-    $("#scan-form button").disabled = true;
+    $("#account-email").textContent = `${mode === "scanner" ? "หน้าแสกน" : "ผู้ดูแล"} · ${user.email || "ผู้ใช้"}`;
     $("#today-label").textContent = new Date().toLocaleDateString("th-TH", {
       timeZone: "Asia/Bangkok", weekday: "long", year: "numeric", month: "long", day: "numeric"
     });
-    $("#card-input").focus();
+    $("#kiosk-today").textContent = new Date().toLocaleDateString("th-TH", {
+      timeZone: "Asia/Bangkok", weekday: "long", year: "numeric", month: "long", day: "numeric"
+    });
+    $("#card-input").disabled = mode !== "admin";
+    $("#scan-form button").disabled = mode !== "admin";
+    $("#kiosk-card-input").disabled = mode !== "scanner";
+    $("#kiosk-scan-form button").disabled = mode !== "scanner";
+    (mode === "scanner" ? $("#kiosk-card-input") : $("#card-input")).focus();
   }
 
   async function loadData() {
@@ -133,8 +160,13 @@
     state.normalTodayCount = normalTodayCount.count || 0;
     renderAll();
     await renderHistory();
-    $("#card-input").disabled = false;
-    $("#scan-form button").disabled = false;
+    if (state.selectedMode === "admin") {
+      $("#card-input").disabled = false;
+      $("#scan-form button").disabled = false;
+    } else {
+      $("#kiosk-card-input").disabled = false;
+      $("#kiosk-scan-form button").disabled = false;
+    }
   }
 
   function renderAll() {
@@ -365,37 +397,39 @@
 
   async function handleScan(event) {
     event.preventDefault();
-    const input = $("#card-input");
+    const isKiosk = event.currentTarget.dataset.mode === "scanner";
+    const input = isKiosk ? $("#kiosk-card-input") : $("#card-input");
+    const resultSelector = isKiosk ? "#kiosk-scan-result" : "#scan-result";
     const cardUid = input.value.trim();
     if (!cardUid) return;
-    setScanResult("กำลังตรวจสอบบัตร...", "");
+    setScanResult("กำลังตรวจสอบบัตร...", "", resultSelector);
     try {
       const lookup = await db.from("students").select("student_id,full_name,active").eq("card_uid", cardUid).maybeSingle();
       const student = requireSuccess(lookup);
       if (!student || !student.active) {
-        setScanResult(student ? `บัตรของ ${student.full_name} ถูกปิดใช้งาน` : "ไม่พบรหัสบัตรนี้ในรายชื่อนักเรียน", "error");
+        setScanResult(student ? `บัตรของ ${student.full_name} ถูกปิดใช้งาน` : "ไม่พบรหัสบัตรนี้ในรายชื่อนักเรียน", "error", resultSelector);
         return;
       }
       const now = new Date();
       const status = localTime(now) <= state.settings.cutoff_time.slice(0, 5) ? "normal" : "late";
       const result = await db.from("scans").insert({
         student_id: student.student_id,
-        activity_id: $("#scan-activity").value || null,
+        activity_id: isKiosk ? null : ($("#scan-activity").value || null),
         scan_date: todayKey(now),
         scanned_at: now.toISOString(),
         status
       }).select("id").single();
       if (result.error) {
         if (result.error.code === "23505") {
-          setScanResult(`${student.full_name} บันทึกการสแกนรายการนี้แล้ววันนี้`, "warning");
+          setScanResult(`${student.full_name} บันทึกการสแกนรายการนี้แล้ววันนี้`, "warning", resultSelector);
           return;
         }
         throw result.error;
       }
-      setScanResult(`${student.full_name} · ${status === "normal" ? "บันทึกแล้ว สถานะปกติ" : "บันทึกแล้ว สถานะสาย"}`, status === "normal" ? "success" : "warning");
+      setScanResult(`${student.full_name} · ${status === "normal" ? "บันทึกแล้ว สถานะปกติ" : "บันทึกแล้ว สถานะสาย"}`, status === "normal" ? "success" : "warning", resultSelector);
       await loadData();
     } catch (error) {
-      setScanResult(`บันทึกไม่สำเร็จ: ${error.message || "เกิดข้อผิดพลาด"}`, "error");
+      setScanResult(`บันทึกไม่สำเร็จ: ${error.message || "เกิดข้อผิดพลาด"}`, "error", resultSelector);
     } finally {
       input.value = "";
       input.focus();
@@ -423,9 +457,10 @@
     message.textContent = "";
     try {
       const { data } = await db.auth.getUser();
-      showAuthenticatedUser(data.user);
+      sessionStorage.setItem("activity-app-mode", state.selectedMode);
+      showAuthenticatedUser(data.user, state.selectedMode);
       await loadData();
-      $("#card-input").focus();
+      (state.selectedMode === "scanner" ? $("#kiosk-card-input") : $("#card-input")).focus();
     } catch (error) {
       showToast(`โหลดข้อมูลไม่สำเร็จ: ${error.message}`, true);
     }
@@ -591,8 +626,15 @@
   }
 
   function attachEvents() {
+    $$(".mode-card").forEach((button) => button.addEventListener("click", () => selectMode(button.dataset.mode)));
+    $("#back-to-entry").addEventListener("click", () => {
+      loginView.classList.add("hidden");
+      entryView.classList.remove("hidden");
+      $("#login-message").textContent = "";
+    });
     $("#login-form").addEventListener("submit", handleLogin);
     $("#scan-form").addEventListener("submit", handleScan);
+    $("#kiosk-scan-form").addEventListener("submit", handleScan);
     $("#student-form").addEventListener("submit", handleStudentSubmit);
     $("#student-csv").addEventListener("change", handleStudentImport);
     $("#settings-form").addEventListener("submit", handleSettingsSave);
@@ -631,7 +673,10 @@
       try {
         const { error } = await db.auth.signOut();
         if (error) showToast(`ออกจากระบบไม่สำเร็จ: ${error.message}`, true);
-        else window.location.reload();
+        else {
+          sessionStorage.removeItem("activity-app-mode");
+          window.location.reload();
+        }
       } catch (error) {
         showToast(`ออกจากระบบไม่สำเร็จ: ${error.message}`, true);
       }
@@ -682,7 +727,9 @@
       const { data, error } = await db.auth.getSession();
       if (error) throw error;
       if (data.session) {
-        showAuthenticatedUser(data.session.user);
+        const savedMode = sessionStorage.getItem("activity-app-mode");
+        const mode = savedMode === "scanner" ? "scanner" : "admin";
+        showAuthenticatedUser(data.session.user, mode);
         await loadData();
       }
     } catch (error) {
