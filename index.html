@@ -155,6 +155,27 @@
               </label>
             </section>
           </article>
+          <article class="panel attendance-trend-panel kiosk-attendance-trend" data-attendance-trend>
+            <div class="section-heading">
+              <div><p class="eyebrow">DAILY ATTENDANCE TREND</p><h2>สถิติรายวันตามช่วงวันที่</h2></div>
+            </div>
+            <div class="attendance-trend-filters">
+              <label>ตั้งแต่วันที่<input class="attendance-trend-from" type="date"></label>
+              <label>ถึงวันที่<input class="attendance-trend-to" type="date"></label>
+              <button class="button button-primary" data-trend-refresh type="button">แสดงผล</button>
+            </div>
+            <div class="attendance-trend-stats">
+              <div><span>วันทำการ</span><strong data-trend-total="days">0</strong></div>
+              <div><span>มาปกติ</span><strong data-trend-total="normal">0</strong></div>
+              <div><span>มาสาย</span><strong data-trend-total="late">0</strong></div>
+              <div><span>ขาด</span><strong data-trend-total="absent">0</strong></div>
+            </div>
+            <div class="attendance-trend-legend" aria-label="คำอธิบายกราฟ">
+              <span><i class="normal"></i>มาปกติ</span><span><i class="late"></i>มาสาย</span><span><i class="absent"></i>ขาด</span>
+            </div>
+            <div class="attendance-trend-plot" data-trend-plot></div>
+            <p class="hint" data-trend-note>แสดงเฉพาะวันทำการในช่วงภาคเรียน; วันขาดนับถึงวันก่อนหน้า</p>
+          </article>
         </div>
         <aside id="kiosk-present-card" class="kiosk-present-card">
           <span class="mode-icon" aria-hidden="true">วันนี้</span>
@@ -210,6 +231,27 @@
             <div class="attendance-student-count"><span>นักเรียนทั้งหมด</span><strong id="month-students">0</strong></div>
           </div>
           <p class="hint">ยอดรายเดือนนับเป็นจำนวนวัน-นักเรียน; วันขาดสรุปถึงวันทำการก่อนหน้าเพื่อไม่ตัดสินว่าวันนี้ขาดก่อนสิ้นวัน</p>
+        </article>
+        <article class="panel attendance-trend-panel" data-attendance-trend>
+          <div class="section-heading">
+            <div><p class="eyebrow">DAILY ATTENDANCE TREND</p><h2>สถิติรายวันตามช่วงวันที่</h2></div>
+          </div>
+          <div class="attendance-trend-filters">
+            <label>ตั้งแต่วันที่<input class="attendance-trend-from" type="date"></label>
+            <label>ถึงวันที่<input class="attendance-trend-to" type="date"></label>
+            <button class="button button-primary" data-trend-refresh type="button">แสดงผล</button>
+          </div>
+          <div class="attendance-trend-stats">
+            <div><span>วันทำการ</span><strong data-trend-total="days">0</strong></div>
+            <div><span>มาปกติ (วัน-นักเรียน)</span><strong data-trend-total="normal">0</strong></div>
+            <div><span>มาสาย (วัน-นักเรียน)</span><strong data-trend-total="late">0</strong></div>
+            <div><span>ขาด (วัน-นักเรียน)</span><strong data-trend-total="absent">0</strong></div>
+          </div>
+          <div class="attendance-trend-legend" aria-label="คำอธิบายกราฟ">
+            <span><i class="normal"></i>มาปกติ</span><span><i class="late"></i>มาสาย</span><span><i class="absent"></i>ขาด</span>
+          </div>
+          <div class="attendance-trend-plot" data-trend-plot></div>
+          <p class="hint" data-trend-note>แสดงเฉพาะวันทำการในช่วงภาคเรียน; วันขาดนับถึงวันก่อนหน้า</p>
         </article>
         <div class="scan-layout">
           <article class="panel scan-panel">

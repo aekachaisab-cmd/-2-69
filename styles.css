@@ -153,7 +153,7 @@ input:focus,select:focus{border-color:#5a9bd0;box-shadow:0 0 0 3px #1769aa1a}
 .kiosk-field-name,.kiosk-field-branch{grid-column:span 3}
 .kiosk-daily-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
 .kiosk-daily-stats>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 13px;border-radius:10px;background:#edf5fc}
-.kiosk-daily-stats>div:nth-child(2){background:#fff5da}
+.kiosk-daily-stats>div:nth-child(2){background:#e8f5e9}
 .kiosk-daily-stats>div:nth-child(3){background:#fff0dc}
 .kiosk-daily-stats span{font-size:12px;color:#51677d}
 .kiosk-daily-stats strong{font-size:20px;color:var(--dark);font-variant-numeric:tabular-nums}
@@ -228,6 +228,27 @@ input:focus,select:focus{border-color:#5a9bd0;box-shadow:0 0 0 3px #1769aa1a}
 .attendance-student-count{display:grid;justify-items:center;gap:5px;padding:14px 18px;border-left:1px solid var(--line)}
 .attendance-student-count span{color:var(--muted);font-size:11px}
 .attendance-student-count strong{color:var(--dark);font-size:26px;font-variant-numeric:tabular-nums}
+.attendance-trend-panel{margin-bottom:18px}
+.attendance-trend-filters{display:grid;grid-template-columns:repeat(2,minmax(150px,1fr)) auto;gap:10px;align-items:end;margin-bottom:12px}
+.attendance-trend-filters label{min-width:0}
+.attendance-trend-filters .button{align-self:end}
+.attendance-trend-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:9px}
+.attendance-trend-stats>div{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f8fbff}
+.attendance-trend-stats span,.attendance-trend-stats strong{display:block}
+.attendance-trend-stats span{font-size:11px;color:var(--muted)}
+.attendance-trend-stats strong{margin-top:3px;color:var(--dark);font-size:20px;font-variant-numeric:tabular-nums}
+.attendance-trend-legend{display:flex;flex-wrap:wrap;gap:14px;margin:12px 0 6px}
+.attendance-trend-legend span{display:inline-flex;align-items:center;gap:6px;color:#52677d;font-size:11px}
+.attendance-trend-legend i{width:10px;height:10px;border-radius:3px}
+.attendance-trend-legend i.normal,.attendance-trend-bar.normal{fill:#2a9279;background:#2a9279}
+.attendance-trend-legend i.late,.attendance-trend-bar.late{fill:#e3a32f;background:#e3a32f}
+.attendance-trend-legend i.absent,.attendance-trend-bar.absent{fill:#d95755;background:#d95755}
+.attendance-trend-plot{max-width:100%;overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:10px;background:#fff}
+.attendance-trend-plot svg{display:block;max-width:none}
+.attendance-trend-gridline{stroke:#e7edf3;stroke-width:1}
+.attendance-trend-axis-label,.attendance-trend-date-label{fill:#65778a;font-size:10px}
+.attendance-trend-empty{margin:0;padding:24px;color:var(--muted);font-size:13px;text-align:center}
+.attendance-trend-panel>.hint{margin:10px 0 0}
 .attendance-report-panel .section-heading{align-items:flex-end}
 .attendance-report-filters{display:grid;grid-template-columns:repeat(3,minmax(120px,1fr)) auto;gap:10px;align-items:end;margin-bottom:14px}
 .attendance-report-filters label{min-width:0}
@@ -273,6 +294,8 @@ input:focus,select:focus{border-color:#5a9bd0;box-shadow:0 0 0 3px #1769aa1a}
   .daily-attendance-filters .button{grid-column:span 2}
   .attendance-report-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
   .attendance-report-filters .button{grid-column:span 2}
+  .attendance-trend-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .attendance-trend-filters .button{grid-column:span 2}
   .activity-form{grid-template-columns:1fr 1fr}
   .activity-form button{grid-column:span 2}
 }
@@ -284,6 +307,8 @@ input:focus,select:focus{border-color:#5a9bd0;box-shadow:0 0 0 3px #1769aa1a}
   .attendance-report-filters{grid-template-columns:1fr 1fr}
   .attendance-report-filters label:nth-child(n+3){grid-column:span 1}
   .attendance-report-filters .button{grid-column:span 2}
+  .attendance-trend-filters{grid-template-columns:1fr 1fr}
+  .attendance-trend-filters .button{grid-column:span 2}
   .student-forecast-grid{grid-template-columns:1fr}
   .kiosk-daily-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .attendance-month-visual{grid-template-columns:minmax(100px,140px) minmax(0,1fr);gap:10px}
@@ -329,7 +354,7 @@ body.kiosk-mode .kiosk-term-label,body.kiosk-mode .kiosk-heading .muted{font-siz
 body.kiosk-mode .kiosk-clock-card{min-width:160px;padding:7px 14px}
 body.kiosk-mode .kiosk-clock-card span{font-size:13px}
 body.kiosk-mode .kiosk-layout{min-height:0;grid-template-columns:minmax(0,1fr) clamp(270px,25vw,360px);align-items:start;gap:12px}
-body.kiosk-mode .kiosk-main{min-width:0;min-height:0;grid-template-rows:auto auto;gap:10px}
+body.kiosk-mode .kiosk-main{min-width:0;min-height:0;grid-template-rows:auto auto auto;gap:10px}
 body.kiosk-mode .kiosk-details{padding:11px}
 body.kiosk-mode .kiosk-student-grid{gap:7px}
 body.kiosk-mode .kiosk-field{min-height:46px;padding:5px 9px}
@@ -391,7 +416,7 @@ body.kiosk-mode .kiosk-present-card .kiosk-present-label{font-size:14px}
   body.kiosk-mode .page{height:auto;min-height:calc(100vh - 58px);padding:14px 20px}
   body.kiosk-mode .kiosk-view{height:auto;min-height:0}
   body.kiosk-mode .kiosk-layout{grid-template-columns:1fr}
-  body.kiosk-mode .kiosk-main{grid-template-rows:auto auto}
+  body.kiosk-mode .kiosk-main{grid-template-rows:auto auto auto}
   body.kiosk-mode .kiosk-present-card{min-height:140px}
   body.kiosk-mode .kiosk-lookup-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
 }

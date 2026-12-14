@@ -17,7 +17,7 @@
     presentTodayCount: 0, currentStudent: null, historyPage: 0, historyPageSize: 50,
     historyTotal: 0, historyRequest: 0, selectedMode: "admin", dashboardMonth: "",
     monthlyAttendance: null, reportAttendance: null, reportAttendanceRange: null,
-    lookupStudentId: "", forecastRate: 50, dailyAttendance: null
+    lookupStudentId: "", forecastRate: 50, dailyAttendance: null, attendanceTrend: null
   };
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => Array.from(document.querySelectorAll(selector));
@@ -228,6 +228,152 @@
     renderStats();
   }
 
+  function initializeAttendanceTrendFilters() {
+    const today = todayKey(new Date());
+    const end = today < state.settings.period_start ? state.settings.period_start
+      : today < state.settings.period_end ? today : state.settings.period_end;
+    const monthStart = `${end.slice(0, 7)}-01`;
+    const start = monthStart > state.settings.period_start ? monthStart : state.settings.period_start;
+    $$("[data-attendance-trend]").forEach((panel) => {
+      if (!panel.querySelector(".attendance-trend-from").value) {
+        panel.querySelector(".attendance-trend-from").value = start;
+      }
+      if (!panel.querySelector(".attendance-trend-to").value) {
+        panel.querySelector(".attendance-trend-to").value = end;
+      }
+    });
+  }
+
+  function attendanceTrendSeries(scans, from, to) {
+    const activeStudents = state.students.filter((student) => student.active);
+    const activeIds = new Set(activeStudents.map((student) => student.student_id));
+    const arrivalsByDate = new Map();
+    scans.forEach((scan) => {
+      if (!activeIds.has(scan.student_id) || scan.scan_date < from || scan.scan_date > to ||
+        !isScheduledDate(scan.scan_date)) return;
+      if (!arrivalsByDate.has(scan.scan_date)) arrivalsByDate.set(scan.scan_date, new Map());
+      const studentsForDate = arrivalsByDate.get(scan.scan_date);
+      studentsForDate.set(scan.student_id, Boolean(studentsForDate.get(scan.student_id)) || scan.status === "normal");
+    });
+
+    const today = todayKey(new Date());
+    const days = [];
+    const cursor = new Date(`${from}T00:00:00Z`);
+    while (calendarKey(cursor) <= to) {
+      const date = calendarKey(cursor);
+      if (isScheduledDate(date)) {
+        const present = arrivalsByDate.get(date) || new Map();
+        const normal = Array.from(present.values()).filter(Boolean).length;
+        const late = present.size - normal;
+        days.push({
+          date,
+          normal,
+          late,
+          absent: date < today ? Math.max(0, activeStudents.length - present.size) : 0
+        });
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return days;
+  }
+
+  async function loadAttendanceTrend(sourcePanel) {
+    const panel = sourcePanel || $("[data-attendance-trend]");
+    const requestedFrom = panel.querySelector(".attendance-trend-from").value;
+    const requestedTo = panel.querySelector(".attendance-trend-to").value;
+    if (!requestedFrom || !requestedTo || requestedFrom > requestedTo) {
+      throw new Error("ช่วงวันที่สถิติรายวันไม่ถูกต้อง");
+    }
+    $$("[data-attendance-trend]").forEach((item) => {
+      item.querySelector(".attendance-trend-from").value = requestedFrom;
+      item.querySelector(".attendance-trend-to").value = requestedTo;
+    });
+
+    const today = todayKey(new Date());
+    const from = requestedFrom > state.settings.period_start ? requestedFrom : state.settings.period_start;
+    const to = [requestedTo, today, state.settings.period_end].sort()[0];
+    if (from > to) {
+      state.attendanceTrend = { from: requestedFrom, to: requestedTo, days: [] };
+    } else {
+      const scans = await loadArrivalScans(from, to, false);
+      state.attendanceTrend = {
+        from,
+        to,
+        days: attendanceTrendSeries(scans, from, to)
+      };
+    }
+    renderAttendanceTrend();
+  }
+
+  function attendanceTrendDateLabel(value) {
+    return new Date(`${value}T00:00:00Z`).toLocaleDateString("th-TH", {
+      timeZone: "UTC", day: "numeric", month: "short"
+    });
+  }
+
+  function renderAttendanceTrend() {
+    const report = state.attendanceTrend;
+    if (!report) return;
+    const totals = report.days.reduce((result, day) => ({
+      normal: result.normal + day.normal,
+      late: result.late + day.late,
+      absent: result.absent + day.absent
+    }), { normal: 0, late: 0, absent: 0 });
+    $$("[data-attendance-trend]").forEach((panel) => {
+      panel.querySelector('[data-trend-total="days"]').textContent = report.days.length;
+      panel.querySelector('[data-trend-total="normal"]').textContent = totals.normal;
+      panel.querySelector('[data-trend-total="late"]').textContent = totals.late;
+      panel.querySelector('[data-trend-total="absent"]').textContent = totals.absent;
+      panel.querySelector("[data-trend-note]").textContent = report.days.length
+        ? `ข้อมูล ${dateLabel(report.from)} ถึง ${dateLabel(report.to)} · แสดงเฉพาะวันทำการ · วันขาดนับถึงวันทำการก่อนหน้าเพื่อไม่ตัดสินว่าวันนี้ขาดก่อนสิ้นวัน`
+        : "ไม่มีวันทำการในช่วงวันที่ที่เลือก หรือช่วงวันที่ยังไม่อยู่ในภาคเรียน";
+
+      const plot = panel.querySelector("[data-trend-plot]");
+      if (!report.days.length) {
+        plot.innerHTML = '<p class="attendance-trend-empty">ไม่มีข้อมูลวันทำการในช่วงนี้</p>';
+        return;
+      }
+
+      const width = Math.max(680, report.days.length * 44 + 58);
+      const height = 250;
+      const left = 42;
+      const right = 14;
+      const top = 16;
+      const bottom = 36;
+      const plotWidth = width - left - right;
+      const plotHeight = height - top - bottom;
+      const baseline = top + plotHeight;
+      const maxValue = Math.max(1, state.students.filter((student) => student.active).length);
+      const grid = [];
+      const tickValues = new Set();
+      for (let tickIndex = 0; tickIndex <= 4; tickIndex += 1) {
+        const value = Math.round(maxValue * tickIndex / 4);
+        if (tickValues.has(value)) continue;
+        tickValues.add(value);
+        const y = baseline - value / maxValue * plotHeight;
+        grid.push(`<line class="attendance-trend-gridline" x1="${left}" y1="${y}" x2="${width - right}" y2="${y}"></line><text class="attendance-trend-axis-label" x="${left - 8}" y="${y + 3}" text-anchor="end">${value}</text>`);
+      }
+      const slotWidth = plotWidth / report.days.length;
+      const barWidth = Math.max(3, Math.min(24, slotWidth * 0.62));
+      const labelEvery = Math.max(1, Math.ceil(report.days.length / 14));
+      const bars = report.days.map((day, index) => {
+        const x = left + slotWidth * index + (slotWidth - barWidth) / 2;
+        let y = baseline;
+        const segments = ["normal", "late", "absent"].map((status) => {
+          const segmentHeight = day[status] / maxValue * plotHeight;
+          y -= segmentHeight;
+          return `<rect class="attendance-trend-bar ${status}" x="${x}" y="${y}" width="${barWidth}" height="${segmentHeight}"></rect>`;
+        }).join("");
+        const title = `${dateLabel(day.date)} · ปกติ ${day.normal} · มาสาย ${day.late} · ขาด ${day.absent}`;
+        const label = index % labelEvery === 0 || index === report.days.length - 1
+          ? `<text class="attendance-trend-date-label" x="${x + barWidth / 2}" y="${height - 10}" text-anchor="middle">${escapeHtml(attendanceTrendDateLabel(day.date))}</text>`
+          : "";
+        return `<g><title>${escapeHtml(title)}</title>${segments}${label}</g>`;
+      }).join("");
+      plot.innerHTML = `<svg role="img" aria-label="กราฟแท่งสถิติการเข้าเรียนรายวัน" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><g>${grid.join("")}</g>${bars}</svg>`;
+    });
+  }
+
   async function loadActivityAttendance() {
     const to = todayKey(new Date()) < state.settings.period_end
       ? todayKey(new Date()) : state.settings.period_end;
@@ -328,10 +474,12 @@
     await loadActivityAttendance();
     initializeAttendanceReportFilters();
     initializeDailyAttendanceFilters();
+    initializeAttendanceTrendFilters();
     await Promise.all([
       loadDashboardMonth(state.dashboardMonth || today.slice(0, 7)),
       loadAttendanceReport(),
-      loadDailyAttendanceReport()
+      loadDailyAttendanceReport(),
+      loadAttendanceTrend()
     ]);
     renderAll();
     await renderHistory();
@@ -349,6 +497,7 @@
     renderReports();
     renderAttendanceReport();
     renderDailyAttendanceReport();
+    renderAttendanceTrend();
     renderRecentScans();
     renderKioskSummary();
     if (state.lookupStudentId) renderKioskLookup();
@@ -1571,6 +1720,18 @@
           await loadDashboardMonth(event.currentTarget.value);
         } catch (error) {
           showToast(`โหลดสถิติรายเดือนไม่สำเร็จ: ${error.message}`, true);
+        }
+      });
+    });
+    $$("[data-trend-refresh]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await loadAttendanceTrend(button.closest("[data-attendance-trend]"));
+        } catch (error) {
+          showToast(`โหลดสถิติรายวันไม่สำเร็จ: ${error.message}`, true);
+        } finally {
+          button.disabled = false;
         }
       });
     });
