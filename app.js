@@ -22,6 +22,7 @@
   const loginView = $("#login-view");
   const kioskView = $("#kiosk-view");
   const appView = $("#app-view");
+  const KIOSK_DEPARTURE_START_TIME = "13:00";
   let toastTimer;
   let kioskResetTimer;
   let kioskScanDebounceTimer;
@@ -288,7 +289,7 @@
       scan.scan_type === "departure" && scan.activity_id === null);
     $("#kiosk-scan-instruction").textContent = !hasArrival
       ? "แตะครั้งแรกเพื่อลงเวลาเข้าเรียน"
-      : hasDeparture ? "บันทึกเข้าและออกครบแล้ววันนี้" : "แตะอีกครั้งเพื่อลงเวลาออกจากโรงเรียน";
+      : hasDeparture ? "บันทึกเข้าและออกครบแล้ววันนี้" : "แตะเพื่อบันทึกเวลาออกได้ตั้งแต่ 13:00 น.";
   }
 
   function handleKioskLookup(event) {
@@ -584,6 +585,7 @@
       }
       const now = new Date();
       const scanDate = todayKey(now);
+      const currentTime = localTime(now);
       let scanType = "arrival";
       if (isKiosk) {
         const existing = requireSuccess(await db.from("scans").select("scan_type,activity_id")
@@ -596,9 +598,12 @@
           setScanResult(`${student.full_name} บันทึกเวลาเข้าและออกครบแล้ววันนี้`, "warning", resultSelector);
           return;
         }
+        if (hasArrival && currentTime < KIOSK_DEPARTURE_START_TIME) {
+          setScanResult("ยังไม่สามารถบันทึกเวลาออกได้ กรุณาแตะหลัง 13:00 น.", "warning", resultSelector);
+          return;
+        }
         scanType = hasArrival ? "departure" : "arrival";
       }
-      const currentTime = localTime(now);
       const status = scanType === "departure"
         ? (currentTime < state.settings.dismissal_time.slice(0, 5) ? "early" : "normal")
         : (currentTime <= state.settings.cutoff_time.slice(0, 5) ? "normal" : "late");

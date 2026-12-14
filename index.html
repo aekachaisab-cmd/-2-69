@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="styles.css?v=8">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="app.js?v=9"></script>
+  <script defer src="app.js?v=11"></script>
 </head>
 <body>
   <header class="topbar">
@@ -103,7 +103,7 @@
             </div>
             <div class="kiosk-scan-heading">
               <span class="kiosk-wave" aria-hidden="true">RFID</span>
-              <div><h2>แตะบัตรนักเรียน</h2><p id="kiosk-scan-instruction" class="kiosk-help">แตะบัตรได้เลย ระบบจะบันทึกอัตโนมัติ (รหัสตัวเลข 7–10 หลัก) และล้างข้อมูลส่วนตัวใน 2 วินาที</p></div>
+              <div><h2>แตะบัตรนักเรียน</h2><p id="kiosk-scan-instruction" class="kiosk-help">แตะครั้งแรกเพื่อลงเวลาเข้า แตะเพื่อบันทึกเวลาออกได้ตั้งแต่ 13:00 น. ระบบจะล้างข้อมูลส่วนตัวใน 2 วินาที</p></div>
             </div>
             <form id="kiosk-scan-form" class="scan-form" data-mode="scanner">
               <label for="kiosk-card-input">รหัสบัตร RFID</label>
