@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#155c9a">
   <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="app.js?v=6"></script>
+  <script defer src="app.js?v=7"></script>
 </head>
 <body>
   <header class="topbar">
@@ -75,7 +75,7 @@
           <article class="panel kiosk-details">
             <div class="kiosk-student-grid">
               <div class="kiosk-field kiosk-field-name"><span>ชื่อ - นามสกุล</span><strong id="kiosk-student-name">รอแตะบัตร</strong></div>
-              <div class="kiosk-field"><span>สาขา</span><strong id="kiosk-student-branch">—</strong></div>
+              <div class="kiosk-field kiosk-field-branch"><span>สาขา</span><strong id="kiosk-student-branch">—</strong></div>
               <div class="kiosk-field"><span>ระดับ</span><strong id="kiosk-student-level">—</strong></div>
               <div class="kiosk-field"><span>ห้อง</span><strong id="kiosk-student-room">—</strong></div>
               <div class="kiosk-field"><span>เลขที่</span><strong id="kiosk-student-number">—</strong></div>
@@ -87,29 +87,6 @@
             </div>
           </article>
           <article class="panel kiosk-panel">
-            <div class="kiosk-scan-heading">
-              <span class="kiosk-wave" aria-hidden="true">RFID</span>
-              <div><h2>แตะบัตรนักเรียน</h2><p id="kiosk-scan-instruction" class="kiosk-help">แตะบัตรเพื่อบันทึกเวลาเข้า–ออก ระบบจะล้างข้อมูลส่วนตัวภายใน 2 วินาที</p></div>
-            </div>
-            <form id="kiosk-scan-form" class="scan-form" data-mode="scanner">
-              <label for="kiosk-card-input">รหัสบัตร RFID</label>
-              <div class="input-action">
-                <input id="kiosk-card-input" type="text" inputmode="none" autocomplete="off" placeholder="แตะบัตรที่เครื่องอ่าน" required>
-                <button class="button button-primary" type="submit">บันทึกเวลา</button>
-              </div>
-            </form>
-            <div id="kiosk-scan-result" class="scan-result" role="status" aria-live="polite">พร้อมรับการสแกน</div>
-            <section class="kiosk-lookup" aria-labelledby="kiosk-lookup-title">
-              <div>
-                <h3 id="kiosk-lookup-title">ดูสถิติย้อนหลัง</h3>
-                <p class="kiosk-help">กรอกเลขประจำตัวหรือรหัสนักเรียนเพื่อดูสถิติสะสม</p>
-              </div>
-              <form id="kiosk-lookup-form" class="kiosk-lookup-form">
-                <label class="sr-only" for="kiosk-lookup-number">เลขประจำตัวหรือรหัสนักเรียน</label>
-                <input id="kiosk-lookup-number" type="search" autocomplete="off" placeholder="เลขประจำตัวนักเรียน" required>
-                <button class="button button-secondary" type="submit">ค้นหาสถิติ</button>
-              </form>
-            </section>
             <div class="kiosk-bottom-grid">
               <div class="kiosk-result-card">
                 <h3>ผลประเมินกิจกรรมเข้าแถว</h3>
@@ -124,13 +101,35 @@
                 <span id="kiosk-record-type" class="muted"></span>
               </div>
             </div>
+            <div class="kiosk-scan-heading">
+              <span class="kiosk-wave" aria-hidden="true">RFID</span>
+              <div><h2>แตะบัตรนักเรียน</h2><p id="kiosk-scan-instruction" class="kiosk-help">แตะบัตรได้เลย ระบบจะบันทึกอัตโนมัติ (รหัสตัวเลข 7–10 หลัก) และล้างข้อมูลส่วนตัวใน 2 วินาที</p></div>
+            </div>
+            <form id="kiosk-scan-form" class="scan-form" data-mode="scanner">
+              <label for="kiosk-card-input">รหัสบัตร RFID</label>
+              <div class="input-action">
+                <input id="kiosk-card-input" type="text" inputmode="none" autocomplete="off" placeholder="แตะบัตรเพื่ออ่านอัตโนมัติ" required>
+              </div>
+            </form>
+            <div id="kiosk-scan-result" class="scan-result" role="status" aria-live="polite">พร้อมรับการสแกน</div>
+            <section class="kiosk-lookup" aria-labelledby="kiosk-lookup-title">
+              <div>
+                <h3 id="kiosk-lookup-title">ดูสถิติย้อนหลัง</h3>
+                <p class="kiosk-help">กรอกเลขประจำตัวหรือรหัสนักเรียนเพื่อดูสถิติสะสม</p>
+              </div>
+              <form id="kiosk-lookup-form" class="kiosk-lookup-form">
+                <label class="sr-only" for="kiosk-lookup-number">เลขประจำตัวหรือรหัสนักเรียน</label>
+                <input id="kiosk-lookup-number" type="search" autocomplete="off" placeholder="เลขประจำตัวนักเรียน" required>
+                <button class="button button-secondary" type="submit">ค้นหาสถิติ</button>
+              </form>
+            </section>
           </article>
         </div>
         <aside id="kiosk-present-card" class="kiosk-present-card">
           <span class="mode-icon" aria-hidden="true">วันนี้</span>
-          <h2>จำนวนผู้มาโรงเรียน</h2>
+          <h2>จำนวนผู้มาเรียนวันนี้</h2>
           <strong id="kiosk-present-count">0</strong>
-          <span class="kiosk-present-label">คนที่ยังไม่ลงเวลาออก</span>
+          <span class="kiosk-present-label">คนที่ลงเวลาเข้าแล้ว (รวมมาสาย)</span>
           <div id="kiosk-lookup-result" class="kiosk-lookup-result hidden" role="status" aria-live="polite"></div>
         </aside>
       </div>

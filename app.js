@@ -24,6 +24,8 @@
   const appView = $("#app-view");
   let toastTimer;
   let kioskResetTimer;
+  let kioskScanDebounceTimer;
+  let kioskScanInProgress = false;
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
@@ -103,13 +105,12 @@
     });
     const arrivalRecords = Array.from(arrivals.values());
     const departureRecords = Array.from(departures.values());
-    const departed = new Set(departureRecords.map((scan) => scan.student_id));
     return {
       arrivals: arrivalRecords.length,
       normal: arrivalRecords.filter((scan) => scan.status === "normal").length,
       late: arrivalRecords.filter((scan) => scan.status === "late").length,
       early: departureRecords.filter((scan) => scan.status === "early").length,
-      present: arrivalRecords.filter((scan) => !departed.has(scan.student_id)).length
+      present: arrivalRecords.length
     };
   }
 
@@ -269,7 +270,7 @@
       $("#kiosk-attendance-percent").textContent = "—";
       $("#kiosk-record-time").textContent = "—";
       $("#kiosk-record-type").textContent = "";
-      $("#kiosk-scan-instruction").textContent = "แตะบัตรเพื่อบันทึกเวลาเข้า–ออก ข้อมูลส่วนตัวจะถูกล้างภายใน 2 วินาที";
+      $("#kiosk-scan-instruction").textContent = "แตะบัตรได้เลย ระบบจะบันทึกอัตโนมัติ (รหัสตัวเลข 7–10 หลัก) และล้างข้อมูลส่วนตัวใน 2 วินาที";
       return;
     }
     const metrics = studentMetrics(student);
@@ -337,6 +338,18 @@
     result.textContent = "";
     result.classList.add("hidden");
     $("#kiosk-present-card").classList.remove("has-lookup");
+  }
+
+  function scheduleKioskScan() {
+    const input = $("#kiosk-card-input");
+    const cardUid = input.value.trim();
+    window.clearTimeout(kioskScanDebounceTimer);
+    if (kioskScanInProgress || !/^\d{7,10}$/.test(cardUid)) return;
+    kioskScanDebounceTimer = window.setTimeout(() => {
+      if (!kioskScanInProgress && input.value.trim() === cardUid) {
+        $("#kiosk-scan-form").requestSubmit();
+      }
+    }, 450);
   }
 
   function renderStudents() {
@@ -543,11 +556,14 @@
   async function handleScan(event) {
     event.preventDefault();
     const isKiosk = event.currentTarget.dataset.mode === "scanner";
+    if (isKiosk && kioskScanInProgress) return;
     const input = isKiosk ? $("#kiosk-card-input") : $("#card-input");
     const resultSelector = isKiosk ? "#kiosk-scan-result" : "#scan-result";
     const cardUid = input.value.trim();
     if (!cardUid) return;
     if (isKiosk) {
+      kioskScanInProgress = true;
+      window.clearTimeout(kioskScanDebounceTimer);
       window.clearTimeout(kioskResetTimer);
       state.currentStudent = null;
       clearKioskLookup();
@@ -615,6 +631,7 @@
       input.value = "";
       input.focus();
       if (isKiosk) {
+        kioskScanInProgress = false;
         kioskResetTimer = window.setTimeout(() => {
           state.currentStudent = null;
           renderKioskSummary();
@@ -839,6 +856,13 @@
     $("#login-form").addEventListener("submit", handleLogin);
     $("#scan-form").addEventListener("submit", handleScan);
     $("#kiosk-scan-form").addEventListener("submit", handleScan);
+    $("#kiosk-card-input").addEventListener("input", scheduleKioskScan);
+    $("#kiosk-card-input").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        $("#kiosk-scan-form").requestSubmit();
+      }
+    });
     $("#kiosk-lookup-form").addEventListener("submit", handleKioskLookup);
     $("#student-form").addEventListener("submit", handleStudentSubmit);
     $("#student-csv").addEventListener("change", handleStudentImport);
