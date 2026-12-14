@@ -12,6 +12,7 @@
 
   const state = {
     students: [], activities: [], holidays: [], recentScans: [], todayScans: [], metrics: new Map(),
+    absenceDays: new Map(), absenceCacheKey: "",
     settings: null, todayCount: 0, normalTodayCount: 0, lateTodayCount: 0, earlyTodayCount: 0,
     presentTodayCount: 0, currentStudent: null, historyPage: 0, historyPageSize: 50,
     historyTotal: 0, historyRequest: 0, selectedMode: "admin"
@@ -209,6 +210,7 @@
     state.settings = requireSuccess(settings);
     state.metrics = new Map((requireSuccess(metrics) || []).map((metric) => [metric.student_id, metric]));
     state.recentScans = requireSuccess(recentScans) || [];
+    await loadAbsenceDays();
     state.todayScans = await loadTodayScans(today);
     const dailySummary = summarizeToday(state.todayScans);
     state.todayCount = dailySummary.arrivals;
@@ -324,6 +326,7 @@
       </div>
       <div class="kiosk-lookup-stats">
         <div><span>วันเข้าร่วม</span><strong>${metrics.days}</strong></div>
+        <div><span>วันขาด</span><strong>${metrics.absent}</strong></div>
         <div><span>มาปกติ</span><strong>${metrics.normal}</strong></div>
         <div><span>มาสาย</span><strong>${metrics.late}</strong></div>
         <div><span>ร้อยละปกติ</span><strong>${metrics.percent.toFixed(1)}%</strong></div>
@@ -362,19 +365,79 @@
     ).join("") : '<tr><td colspan="10">ไม่พบรายชื่อนักเรียน</td></tr>';
   }
 
-  function expectedDays() {
-    const settings = state.settings;
-    if (!settings?.period_start || !settings?.period_end) return 0;
-    const weekdays = new Set(settings.weekdays || []);
+  function scheduledDaysBetween(start, end) {
+    if (!start || !end || start > end) return 0;
+    const weekdays = new Set(state.settings.weekdays || []);
     const holidays = new Set(state.holidays.map((holiday) => holiday.holiday_date));
-    const cursor = new Date(`${settings.period_start}T00:00:00Z`);
-    const end = new Date(`${settings.period_end}T00:00:00Z`);
+    const cursor = new Date(`${start}T00:00:00Z`);
+    const lastDay = new Date(`${end}T00:00:00Z`);
     let days = 0;
-    while (cursor <= end) {
+    while (cursor <= lastDay) {
       if (weekdays.has(cursor.getUTCDay()) && !holidays.has(calendarKey(cursor))) days += 1;
       cursor.setUTCDate(cursor.getUTCDate() + 1);
     }
     return days;
+  }
+
+  function expectedDays() {
+    return scheduledDaysBetween(state.settings?.period_start, state.settings?.period_end);
+  }
+
+  async function loadAbsenceDays() {
+    const settings = state.settings;
+    if (!settings?.period_start || !settings?.period_end) {
+      state.absenceDays = new Map(state.students.map((student) => [student.student_id, 0]));
+      state.absenceCacheKey = "";
+      return;
+    }
+    const today = new Date(`${todayKey(new Date())}T00:00:00Z`);
+    today.setUTCDate(today.getUTCDate() - 1);
+    const end = calendarKey(today) < settings.period_end ? calendarKey(today) : settings.period_end;
+    const studentIds = state.students.map((student) => student.student_id).sort();
+    const cacheKey = JSON.stringify([
+      settings.period_start, end, settings.weekdays,
+      state.holidays.map((holiday) => holiday.holiday_date).sort(), studentIds
+    ]);
+    if (cacheKey === state.absenceCacheKey) return;
+
+    const expected = scheduledDaysBetween(settings.period_start, end);
+    if (!expected) {
+      state.absenceDays = new Map(studentIds.map((studentId) => [studentId, 0]));
+      state.absenceCacheKey = cacheKey;
+      return;
+    }
+
+    if (settings.period_end <= end) {
+      const totalExpected = expectedDays();
+      state.absenceDays = new Map(state.students.map((student) => [
+        student.student_id,
+        Math.max(0, totalExpected - Number(state.metrics.get(student.student_id)?.attendance_days || 0))
+      ]));
+      state.absenceCacheKey = cacheKey;
+      return;
+    }
+
+    const weekdays = new Set(settings.weekdays || []);
+    const holidays = new Set(state.holidays.map((holiday) => holiday.holiday_date));
+    const attendedDates = new Map();
+    const pageSize = 1000;
+    for (let offset = 0; ; offset += pageSize) {
+      const page = requireSuccess(await db.from("scans").select("student_id,scan_date")
+        .eq("scan_type", "arrival").gte("scan_date", settings.period_start).lte("scan_date", end)
+        .order("id").range(offset, offset + pageSize - 1)) || [];
+      page.forEach((scan) => {
+        const weekday = new Date(`${scan.scan_date}T00:00:00Z`).getUTCDay();
+        if (!weekdays.has(weekday) || holidays.has(scan.scan_date)) return;
+        if (!attendedDates.has(scan.student_id)) attendedDates.set(scan.student_id, new Set());
+        attendedDates.get(scan.student_id).add(scan.scan_date);
+      });
+      if (page.length < pageSize) break;
+    }
+    state.absenceDays = new Map(state.students.map((student) => [
+      student.student_id,
+      Math.max(0, expected - (attendedDates.get(student.student_id)?.size || 0))
+    ]));
+    state.absenceCacheKey = cacheKey;
   }
 
   function studentMetrics(student) {
@@ -388,6 +451,7 @@
     if (state.settings.require_percent) checks.push(percent >= Number(state.settings.min_percent));
     return {
       days: Number(summary.attendance_days || 0),
+      absent: Number(state.absenceDays.get(student.student_id) || 0),
       normal: Number(summary.normal_days || 0),
       late: Number(summary.late_days || 0),
       activities: Number(summary.activity_count || 0),
@@ -402,11 +466,11 @@
     const query = ($("#report-search")?.value || "").trim().toLocaleLowerCase();
     const students = state.students.filter((student) => student.active && [student.student_id, student.student_number, student.full_name, student.branch, student.level, student.room, student.class_name]
       .some((value) => String(value || "").toLocaleLowerCase().includes(query)));
-    $("#report-policy").textContent = `ร้อยละคิดจากวันที่สแกนปกติ ÷ วันทำการ ${expectedDays()} วัน · ปกติเมื่อสแกนไม่เกิน ${state.settings.cutoff_time.slice(0, 5)} น.`;
+    $("#report-policy").textContent = `ร้อยละคิดจากวันที่สแกนปกติ ÷ วันทำการ ${expectedDays()} วัน · วันขาดนับถึงวันทำการก่อนหน้าและไม่นับวันหยุด · ปกติเมื่อสแกนไม่เกิน ${state.settings.cutoff_time.slice(0, 5)} น.`;
     $("#reports-table").innerHTML = students.length ? students.map((student) => {
       const metrics = studentMetrics(student);
-      return `<tr><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.class_name)}</td><td>${metrics.days}</td><td>${metrics.normal}</td><td>${metrics.late}</td><td>${metrics.percent.toFixed(1)}%</td><td>${metrics.activities} (${metrics.hours.toFixed(1)} ชม.)</td><td><span class="badge ${metrics.passed ? "pass" : "fail"}">${metrics.passed ? "ผ่าน" : "ไม่ผ่าน"}</span></td></tr>`;
-    }).join("") : '<tr><td colspan="9">ไม่พบรายชื่อนักเรียนที่เปิดใช้งาน</td></tr>';
+      return `<tr><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.class_name)}</td><td>${metrics.days}</td><td>${metrics.absent}</td><td>${metrics.normal}</td><td>${metrics.late}</td><td>${metrics.percent.toFixed(1)}%</td><td>${metrics.activities} (${metrics.hours.toFixed(1)} ชม.)</td><td><span class="badge ${metrics.passed ? "pass" : "fail"}">${metrics.passed ? "ผ่าน" : "ไม่ผ่าน"}</span></td></tr>`;
+    }).join("") : '<tr><td colspan="10">ไม่พบรายชื่อนักเรียนที่เปิดใช้งาน</td></tr>';
   }
 
   function historyQuery(from, to, search, offset, limit) {
@@ -817,10 +881,10 @@
   }
 
   function exportReports() {
-    const headers = ["student_id", "full_name", "class_name", "attendance_days", "normal_days", "late_days", "attendance_percent", "activities", "hours", "result"];
+    const headers = ["student_id", "full_name", "class_name", "attendance_days", "absent_days", "normal_days", "late_days", "attendance_percent", "activities", "hours", "result"];
     const rows = state.students.filter((student) => student.active).map((student) => {
       const metrics = studentMetrics(student);
-      return [student.student_id, student.full_name, student.class_name, metrics.days, metrics.normal, metrics.late,
+      return [student.student_id, student.full_name, student.class_name, metrics.days, metrics.absent, metrics.normal, metrics.late,
         metrics.percent.toFixed(1), metrics.activities, metrics.hours.toFixed(1), metrics.passed ? "ผ่าน" : "ไม่ผ่าน"];
     });
     downloadCsv("activity-report.csv", headers, rows);

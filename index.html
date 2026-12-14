@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="styles.css?v=8">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="app.js?v=11"></script>
+  <script defer src="app.js?v=12"></script>
 </head>
 <body>
   <header class="topbar">
@@ -115,7 +115,7 @@
             <section class="kiosk-lookup" aria-labelledby="kiosk-lookup-title">
               <div>
                 <h3 id="kiosk-lookup-title">ดูสถิติย้อนหลัง</h3>
-                <p class="kiosk-help">กรอกเลขประจำตัวหรือรหัสนักเรียนเพื่อดูสถิติสะสม</p>
+                <p class="kiosk-help">กรอกเลขประจำตัวหรือรหัสนักเรียนเพื่อดูสถิติสะสม รวมวันขาดถึงวันทำการก่อนหน้า</p>
               </div>
               <form id="kiosk-lookup-form" class="kiosk-lookup-form">
                 <label class="sr-only" for="kiosk-lookup-number">เลขประจำตัวหรือรหัสนักเรียน</label>
@@ -199,7 +199,7 @@
       <section id="reports-view" class="app-section hidden">
         <div class="section-heading page-section-heading"><div><p class="eyebrow">ACTIVITY SUMMARY</p><h2>สรุปผลการเข้าร่วมกิจกรรม</h2></div><button id="report-export" class="button button-secondary" type="button">ส่งออกรายงาน CSV</button></div>
         <div class="panel report-filter"><label>ค้นหานักเรียน<input id="report-search" type="search" placeholder="ชื่อ รหัส หรือชั้น"></label><p id="report-policy" class="muted"></p></div>
-        <div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>รหัส</th><th>ชื่อ-นามสกุล</th><th>ชั้น</th><th>วันเข้าร่วม</th><th>ปกติ</th><th>สาย</th><th>ร้อยละปกติ</th><th>กิจกรรม</th><th>ผล</th></tr></thead><tbody id="reports-table"></tbody></table></div></div>
+        <div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>รหัส</th><th>ชื่อ-นามสกุล</th><th>ชั้น</th><th>วันเข้าร่วม</th><th>วันขาด</th><th>ปกติ</th><th>สาย</th><th>ร้อยละปกติ</th><th>กิจกรรม</th><th>ผล</th></tr></thead><tbody id="reports-table"></tbody></table></div></div>
       </section>
 
       <section id="history-view" class="app-section hidden">
