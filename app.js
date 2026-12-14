@@ -384,6 +384,35 @@
     $("#kiosk-month-normal").textContent = monthly ? monthly.normal : "0";
     $("#kiosk-month-late").textContent = monthly ? monthly.late : "0";
     $("#kiosk-month-absent").textContent = monthly ? monthly.absent : "0";
+    renderAttendanceDonut("#month-attendance-chart", monthly);
+    renderAttendanceDonut("#kiosk-month-attendance-chart", monthly);
+  }
+
+  function renderAttendanceDonut(selector, monthly) {
+    const chart = $(selector);
+    if (!chart) return;
+    const values = {
+      normal: Number(monthly?.normal || 0),
+      late: Number(monthly?.late || 0),
+      absent: Number(monthly?.absent || 0)
+    };
+    const total = values.normal + values.late + values.absent;
+    const circumference = 2 * Math.PI * 64;
+    let offset = 0;
+    ["normal", "late", "absent"].forEach((status) => {
+      const segment = chart.querySelector(`[data-status="${status}"]`);
+      const length = total ? circumference * values[status] / total : 0;
+      segment.style.strokeDasharray = `${length} ${circumference}`;
+      segment.style.strokeDashoffset = `${-offset}`;
+      const percentage = chart.querySelector(`[data-percent="${status}"]`);
+      if (percentage) percentage.textContent = total ? `${Math.round(values[status] / total * 100)}%` : "0%";
+      offset += length;
+    });
+    chart.querySelector("[data-total]").textContent = total.toLocaleString("th-TH");
+    chart.querySelector("svg").setAttribute(
+      "aria-label",
+      `สัดส่วนการมาเรียน: ปกติ ${values.normal} สาย ${values.late} ขาด ${values.absent} วัน-นักเรียน`
+    );
   }
 
   function renderRecentScans() {

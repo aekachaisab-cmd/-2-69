@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#155c9a">
   <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=14">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script defer src="app.js?v=16"></script>
+  <script defer src="app.js?v=17"></script>
 </head>
 <body>
   <header class="topbar">
@@ -90,11 +90,25 @@
             <p id="kiosk-absence-note" class="hint kiosk-absence-note">สถานะขาดสรุปหลังสิ้นวัน</p>
             <div class="kiosk-monthly-summary">
               <label>สถิติเดือน<input id="kiosk-dashboard-month" type="month"></label>
-              <div class="attendance-month-stats">
-                <div><span>นักเรียน</span><strong id="kiosk-month-students">0</strong></div>
-                <div><span>ปกติ</span><strong id="kiosk-month-normal">0</strong></div>
-                <div><span>สาย</span><strong id="kiosk-month-late">0</strong></div>
-                <div><span>ขาด</span><strong id="kiosk-month-absent">0</strong></div>
+              <div class="attendance-month-visual kiosk-monthly-visual" id="kiosk-month-attendance-chart">
+                <figure class="attendance-donut">
+                  <svg viewBox="0 0 180 180" role="img" aria-label="สัดส่วนการมาเรียนรายเดือน">
+                    <circle class="attendance-donut-track" cx="90" cy="90" r="64"></circle>
+                    <g class="attendance-donut-segments" transform="rotate(-90 90 90)">
+                      <circle class="attendance-donut-segment normal" data-status="normal" cx="90" cy="90" r="64"></circle>
+                      <circle class="attendance-donut-segment late" data-status="late" cx="90" cy="90" r="64"></circle>
+                      <circle class="attendance-donut-segment absent" data-status="absent" cx="90" cy="90" r="64"></circle>
+                    </g>
+                    <text class="attendance-donut-total" data-total x="90" y="86">0</text>
+                    <text class="attendance-donut-caption" x="90" y="108">วัน-นักเรียน</text>
+                  </svg>
+                </figure>
+                <div class="attendance-month-legend" aria-label="รายละเอียดการมาเรียน">
+                  <div><span class="attendance-legend-dot normal"></span><span>ปกติ</span><strong><span id="kiosk-month-normal">0</span><small data-percent="normal">0%</small></strong></div>
+                  <div><span class="attendance-legend-dot late"></span><span>มาสาย</span><strong><span id="kiosk-month-late">0</span><small data-percent="late">0%</small></strong></div>
+                  <div><span class="attendance-legend-dot absent"></span><span>ขาด</span><strong><span id="kiosk-month-absent">0</span><small data-percent="absent">0%</small></strong></div>
+                </div>
+                <div class="attendance-student-count"><span>นักเรียนทั้งหมด</span><strong id="kiosk-month-students">0</strong></div>
               </div>
               <small>นับเป็นวัน-นักเรียน</small>
             </div>
@@ -175,11 +189,25 @@
         </div>
         <article class="panel attendance-month-panel">
           <div class="section-heading"><div><p class="eyebrow">MONTHLY ATTENDANCE</p><h2>สรุปการเข้าแถวรายเดือน</h2></div><label>เลือกเดือน<input id="dashboard-month" type="month"></label></div>
-          <div class="attendance-month-stats">
-            <div><span>นักเรียนทั้งหมด</span><strong id="month-students">0</strong></div>
-            <div><span>มาปกติ (วัน-นักเรียน)</span><strong id="month-normal">0</strong></div>
-            <div><span>มาสาย (วัน-นักเรียน)</span><strong id="month-late">0</strong></div>
-            <div><span>ขาด (วัน-นักเรียน)</span><strong id="month-absent">0</strong></div>
+          <div class="attendance-month-visual" id="month-attendance-chart">
+            <figure class="attendance-donut">
+              <svg viewBox="0 0 180 180" role="img" aria-label="สัดส่วนการมาเรียนรายเดือน">
+                <circle class="attendance-donut-track" cx="90" cy="90" r="64"></circle>
+                <g class="attendance-donut-segments" transform="rotate(-90 90 90)">
+                  <circle class="attendance-donut-segment normal" data-status="normal" cx="90" cy="90" r="64"></circle>
+                  <circle class="attendance-donut-segment late" data-status="late" cx="90" cy="90" r="64"></circle>
+                  <circle class="attendance-donut-segment absent" data-status="absent" cx="90" cy="90" r="64"></circle>
+                </g>
+                <text class="attendance-donut-total" data-total x="90" y="86">0</text>
+                <text class="attendance-donut-caption" x="90" y="108">วัน-นักเรียน</text>
+              </svg>
+            </figure>
+            <div class="attendance-month-legend" aria-label="รายละเอียดการมาเรียน">
+              <div><span class="attendance-legend-dot normal"></span><span>มาปกติ</span><strong><span id="month-normal">0</span><small data-percent="normal">0%</small></strong></div>
+              <div><span class="attendance-legend-dot late"></span><span>มาสาย</span><strong><span id="month-late">0</span><small data-percent="late">0%</small></strong></div>
+              <div><span class="attendance-legend-dot absent"></span><span>ขาด</span><strong><span id="month-absent">0</span><small data-percent="absent">0%</small></strong></div>
+            </div>
+            <div class="attendance-student-count"><span>นักเรียนทั้งหมด</span><strong id="month-students">0</strong></div>
           </div>
           <p class="hint">ยอดรายเดือนนับเป็นจำนวนวัน-นักเรียน; วันขาดสรุปถึงวันทำการก่อนหน้าเพื่อไม่ตัดสินว่าวันนี้ขาดก่อนสิ้นวัน</p>
         </article>

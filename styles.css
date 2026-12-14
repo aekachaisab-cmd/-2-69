@@ -200,12 +200,34 @@ input:focus,select:focus{border-color:#5a9bd0;box-shadow:0 0 0 3px #1769aa1a}
 .badge.absent{color:#aa3d37;background:#fff0ee}
 .badge.pending,.badge.future,.badge.offday{color:#71817c;background:#eef2f0}
 .attendance-month-panel .section-heading label{width:min(190px,100%)}
-.attendance-month-stats,.attendance-report-stats,.forecast-risk-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.attendance-month-stats>div,.attendance-report-stats>div,.forecast-risk-stats>div{padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:#f8fbff}
-.attendance-month-stats span,.attendance-month-stats strong,.attendance-report-stats span,.attendance-report-stats strong,.forecast-risk-stats span,.forecast-risk-stats strong{display:block}
-.attendance-month-stats span,.attendance-report-stats span,.forecast-risk-stats span{font-size:11px;color:var(--muted)}
-.attendance-month-stats strong,.attendance-report-stats strong,.forecast-risk-stats strong{margin-top:4px;color:var(--dark);font-size:22px;font-variant-numeric:tabular-nums}
+.attendance-report-stats,.forecast-risk-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.attendance-report-stats>div,.forecast-risk-stats>div{padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:#f8fbff}
+.attendance-report-stats span,.attendance-report-stats strong,.forecast-risk-stats span,.forecast-risk-stats strong{display:block}
+.attendance-report-stats span,.forecast-risk-stats span{font-size:11px;color:var(--muted)}
+.attendance-report-stats strong,.forecast-risk-stats strong{margin-top:4px;color:var(--dark);font-size:22px;font-variant-numeric:tabular-nums}
 .attendance-month-panel>.hint{margin:12px 0 0}
+.attendance-month-visual{display:grid;grid-template-columns:minmax(140px,190px) minmax(0,1fr) minmax(120px,auto);align-items:center;gap:20px;padding:10px 0 2px}
+.attendance-donut{width:min(100%,180px);margin:0 auto}
+.attendance-donut svg{display:block;width:100%;height:auto;overflow:visible}
+.attendance-donut-track,.attendance-donut-segment{fill:none;stroke-width:22}
+.attendance-donut-track{stroke:#e8eef5}
+.attendance-donut-segment.normal{stroke:#2a9279}
+.attendance-donut-segment.late{stroke:#e3a32f}
+.attendance-donut-segment.absent{stroke:#d95755}
+.attendance-donut-total{fill:var(--dark);font-size:25px;font-weight:700;text-anchor:middle}
+.attendance-donut-caption{fill:var(--muted);font-size:10px;text-anchor:middle}
+.attendance-month-legend{display:grid;gap:12px}
+.attendance-month-legend>div{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:9px}
+.attendance-legend-dot{width:10px;height:10px;border-radius:50%}
+.attendance-legend-dot.normal{background:#2a9279}
+.attendance-legend-dot.late{background:#e3a32f}
+.attendance-legend-dot.absent{background:#d95755}
+.attendance-month-legend>div>span:nth-child(2){font-size:12px;color:#52677d}
+.attendance-month-legend strong{display:flex;align-items:baseline;gap:7px;color:var(--dark);font-size:17px;font-variant-numeric:tabular-nums}
+.attendance-month-legend small{color:var(--muted);font-size:10px;font-weight:400}
+.attendance-student-count{display:grid;justify-items:center;gap:5px;padding:14px 18px;border-left:1px solid var(--line)}
+.attendance-student-count span{color:var(--muted);font-size:11px}
+.attendance-student-count strong{color:var(--dark);font-size:26px;font-variant-numeric:tabular-nums}
 .attendance-report-panel .section-heading{align-items:flex-end}
 .attendance-report-filters{display:grid;grid-template-columns:repeat(3,minmax(120px,1fr)) auto;gap:10px;align-items:end;margin-bottom:14px}
 .attendance-report-filters label{min-width:0}
@@ -231,11 +253,15 @@ input:focus,select:focus{border-color:#5a9bd0;box-shadow:0 0 0 3px #1769aa1a}
 .kiosk-monthly-summary{display:grid;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #e5edf5}
 .kiosk-monthly-summary>label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px}
 .kiosk-monthly-summary input{width:150px;min-height:34px;padding:5px 8px;font-size:11px}
-.kiosk-monthly-summary .attendance-month-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.kiosk-monthly-visual{grid-template-columns:minmax(96px,132px) minmax(0,1fr) minmax(90px,auto);gap:8px;padding:3px 0}
+.kiosk-monthly-visual .attendance-donut{width:min(100%,130px)}
+.kiosk-monthly-visual .attendance-month-legend{gap:5px}
+.kiosk-monthly-visual .attendance-month-legend>div{gap:6px}
+.kiosk-monthly-visual .attendance-month-legend>div>span:nth-child(2){font-size:11px}
+.kiosk-monthly-visual .attendance-month-legend strong{gap:5px;font-size:15px}
+.kiosk-monthly-visual .attendance-student-count{padding:8px 10px}
+.kiosk-monthly-visual .attendance-student-count strong{font-size:21px}
 .report-table{min-width:1950px}
-.kiosk-monthly-summary .attendance-month-stats>div{padding:7px 5px;text-align:center}
-.kiosk-monthly-summary .attendance-month-stats span{font-size:9px}
-.kiosk-monthly-summary .attendance-month-stats strong{font-size:16px}
 .kiosk-monthly-summary>small{font-size:9px;color:var(--muted)}
 .kiosk-daily-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
 .kiosk-absence-note{margin:6px 0 0;font-size:10px}
@@ -260,7 +286,10 @@ input:focus,select:focus{border-color:#5a9bd0;box-shadow:0 0 0 3px #1769aa1a}
   .attendance-report-filters .button{grid-column:span 2}
   .student-forecast-grid{grid-template-columns:1fr}
   .kiosk-daily-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .kiosk-monthly-summary .attendance-month-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .attendance-month-visual{grid-template-columns:minmax(100px,140px) minmax(0,1fr);gap:10px}
+  .attendance-month-visual .attendance-student-count{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);border-left:0;padding:8px 4px}
+  .kiosk-monthly-visual{grid-template-columns:minmax(90px,110px) minmax(0,1fr)}
+  .kiosk-monthly-visual .attendance-donut{width:110px}
   .activity-manage-item{align-items:flex-start;flex-wrap:wrap}
   .activity-date-control,.activity-category-control{flex:1 1 100%}
 }
@@ -273,7 +302,7 @@ input:focus,select:focus{border-color:#5a9bd0;box-shadow:0 0 0 3px #1769aa1a}
 .kiosk-panel .scan-result{font-size:15px;line-height:1.4}
 .kiosk-lookup{display:grid;grid-template-columns:minmax(230px,.8fr) minmax(320px,1.2fr);align-items:center;gap:8px 14px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .kiosk-lookup h3{margin:0;color:var(--dark);font-size:16px}
-.kiosk-lookup-form{display:flex;align-items:center;gap:8px}
+.kiosk-lookup-form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
 .kiosk-lookup-form input{min-width:0;min-height:44px}
 .kiosk-lookup-form .button{min-height:44px;white-space:nowrap;font-size:13px}
 .kiosk-lookup-form #kiosk-lookup-clear{background:#fff1c2;color:#765500}
@@ -291,16 +320,16 @@ input:focus,select:focus{border-color:#5a9bd0;box-shadow:0 0 0 3px #1769aa1a}
 .kiosk-present-card.has-lookup .kiosk-present-label{font-size:14px}
 
 body.kiosk-mode .topbar{height:58px}
-body.kiosk-mode .page{display:flex;flex-direction:column;width:min(1540px,100%);height:calc(100vh - 58px);max-width:none;padding:10px 24px 12px}
+body.kiosk-mode .page{width:min(1540px,100%);min-height:calc(100vh - 58px);height:auto;max-width:none;padding:10px 24px 12px}
 body.kiosk-mode footer{display:none}
-body.kiosk-mode .kiosk-view{flex:1;min-height:0;height:100%;grid-template-rows:auto minmax(0,1fr);gap:10px;padding:0}
+body.kiosk-mode .kiosk-view{min-height:calc(100vh - 110px);height:auto;grid-template-rows:auto auto;gap:10px;padding:0}
 body.kiosk-mode .kiosk-heading{min-height:76px;padding:9px 18px}
 body.kiosk-mode .kiosk-heading h1{font-size:clamp(23px,2.4vw,30px)}
 body.kiosk-mode .kiosk-term-label,body.kiosk-mode .kiosk-heading .muted{font-size:14px}
 body.kiosk-mode .kiosk-clock-card{min-width:160px;padding:7px 14px}
 body.kiosk-mode .kiosk-clock-card span{font-size:13px}
-body.kiosk-mode .kiosk-layout{min-height:0;grid-template-columns:minmax(0,1fr) clamp(270px,25vw,360px);gap:12px}
-body.kiosk-mode .kiosk-main{min-height:0;grid-template-rows:auto minmax(0,1fr);gap:10px}
+body.kiosk-mode .kiosk-layout{min-height:0;grid-template-columns:minmax(0,1fr) clamp(270px,25vw,360px);align-items:start;gap:12px}
+body.kiosk-mode .kiosk-main{min-width:0;min-height:0;grid-template-rows:auto auto;gap:10px}
 body.kiosk-mode .kiosk-details{padding:11px}
 body.kiosk-mode .kiosk-student-grid{gap:7px}
 body.kiosk-mode .kiosk-field{min-height:46px;padding:5px 9px}
@@ -319,7 +348,7 @@ body.kiosk-mode .kiosk-panel .scan-form{margin-top:7px}
 body.kiosk-mode .kiosk-panel .input-action input{min-height:43px;padding:8px 12px;font-size:16px}
 body.kiosk-mode .kiosk-panel .input-action .button{min-height:43px}
 body.kiosk-mode .kiosk-panel .scan-result{min-height:38px;margin-top:7px;padding:7px 10px;font-size:14px}
-body.kiosk-mode .kiosk-lookup{grid-template-columns:minmax(210px,.8fr) minmax(280px,1.2fr);gap:7px 12px;margin-top:9px;padding-top:9px}
+body.kiosk-mode .kiosk-lookup{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:7px 12px;margin-top:9px;padding-top:9px}
 body.kiosk-mode .kiosk-lookup h3{font-size:16px}
 body.kiosk-mode .kiosk-lookup-form input,body.kiosk-mode .kiosk-lookup-form .button{min-height:40px}
 body.kiosk-mode .kiosk-lookup-result{padding:7px 9px;font-size:13px}
@@ -347,7 +376,7 @@ body.kiosk-mode .kiosk-present-card .kiosk-present-label{font-size:14px}
 
 @media(max-height:760px) and (min-width:851px){
   body.kiosk-mode .topbar{height:52px}
-  body.kiosk-mode .page{height:calc(100vh - 52px);padding:6px 18px 8px}
+  body.kiosk-mode .page{min-height:calc(100vh - 52px);height:auto;padding:6px 18px 8px}
   body.kiosk-mode .kiosk-view{gap:7px}
   body.kiosk-mode .kiosk-heading{min-height:66px;padding:6px 14px}
   body.kiosk-mode .kiosk-layout,body.kiosk-mode .kiosk-main{gap:7px}
@@ -381,6 +410,6 @@ body.kiosk-mode .kiosk-present-card .kiosk-present-label{font-size:14px}
   body.kiosk-mode .kiosk-lookup-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
   body.kiosk-mode .kiosk-panel .input-action{flex-direction:row}
   body.kiosk-mode .kiosk-panel .input-action .button{width:auto}
-  body.kiosk-mode .kiosk-bottom-grid{grid-template-columns:1fr 1fr}
+  body.kiosk-mode .kiosk-bottom-grid{grid-template-columns:1fr}
 }
 @media(max-width:420px){.kiosk-lookup-form{display:grid;grid-template-columns:1fr 1fr}.kiosk-lookup-form input{grid-column:span 2}}
