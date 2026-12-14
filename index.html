@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="th">
+<html lang="th" data-theme-mode="light" data-theme-palette="ocean">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#155c9a">
   <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
-  <link rel="stylesheet" href="styles.css?v=15">
+  <link rel="stylesheet" href="styles.css?v=20">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script defer src="app.js?v=18"></script>
+  <script defer src="app.js?v=24"></script>
 </head>
 <body>
   <header class="topbar">
@@ -21,7 +21,53 @@
       <span id="account-email"></span>
       <button id="logout-button" class="button button-quiet" type="button">ออกจากระบบ</button>
     </div>
+    <button id="theme-open" class="theme-trigger" type="button" aria-label="ปรับแต่งธีม" aria-controls="theme-panel" aria-expanded="false">
+      <span aria-hidden="true">🎨</span>
+    </button>
   </header>
+
+  <button id="theme-backdrop" class="theme-backdrop" type="button" aria-label="ปิดแผงตั้งค่าธีม" tabindex="-1"></button>
+  <aside id="theme-panel" class="theme-panel" role="dialog" aria-modal="true" aria-labelledby="theme-panel-title" aria-hidden="true" inert>
+    <div class="theme-panel-header">
+      <div>
+        <p class="eyebrow">ปรับแต่งประสบการณ์ใช้งาน</p>
+        <h2 id="theme-panel-title">ตั้งค่าธีม</h2>
+      </div>
+      <button id="theme-close" class="theme-close" type="button" aria-label="ปิดแผงตั้งค่าธีม">×</button>
+    </div>
+    <section class="theme-section" aria-labelledby="theme-mode-title">
+      <h3 id="theme-mode-title">โหมดการแสดงผล</h3>
+      <div class="theme-mode-options" role="group" aria-label="เลือกโหมดการแสดงผล">
+        <button type="button" data-theme-mode-choice="light" aria-pressed="true"><span aria-hidden="true">☀</span> สว่าง</button>
+        <button type="button" data-theme-mode-choice="dark" aria-pressed="false"><span aria-hidden="true">☾</span> มืด</button>
+        <button type="button" data-theme-mode-choice="system" aria-pressed="false"><span aria-hidden="true">◐</span> ตามอุปกรณ์</button>
+      </div>
+    </section>
+    <section class="theme-section" aria-labelledby="theme-palette-title">
+      <div class="theme-section-heading">
+        <div><h3 id="theme-palette-title">ชุดสี</h3><p>เลือกสีที่เข้ากับสไตล์ของคุณ</p></div>
+        <span class="theme-palette-count">12 สี</span>
+      </div>
+      <div class="theme-palette-grid" role="group" aria-label="เลือกชุดสี">
+        <button type="button" data-theme-palette-choice="ocean" style="--swatch:#1769aa" aria-label="น้ำทะเล (Ocean Blue)" aria-pressed="true"><span class="theme-swatch"></span><span>น้ำทะเล</span></button>
+        <button type="button" data-theme-palette-choice="royal" style="--swatch:#5b3aa6" aria-label="ม่วงราชวงศ์ (Royal Purple)" aria-pressed="false"><span class="theme-swatch"></span><span>ม่วงราชวงศ์</span></button>
+        <button type="button" data-theme-palette-choice="emerald" style="--swatch:#106646" aria-label="มรกต (Emerald Green)" aria-pressed="false"><span class="theme-swatch"></span><span>มรกต</span></button>
+        <button type="button" data-theme-palette-choice="sunset" style="--swatch:#994414" aria-label="อาทิตย์อัสดง (Sunset Orange)" aria-pressed="false"><span class="theme-swatch"></span><span>อาทิตย์อัสดง</span></button>
+        <button type="button" data-theme-palette-choice="crimson" style="--swatch:#a51f35" aria-label="แดงชาด (Crimson Red)" aria-pressed="false"><span class="theme-swatch"></span><span>แดงชาด</span></button>
+        <button type="button" data-theme-palette-choice="sakura" style="--swatch:#a22d63" aria-label="ซากุระ (Sakura Pink)" aria-pressed="false"><span class="theme-swatch"></span><span>ซากุระ</span></button>
+        <button type="button" data-theme-palette-choice="sky" style="--swatch:#14648d" aria-label="ฟ้าคราม (Sky Blue)" aria-pressed="false"><span class="theme-swatch"></span><span>ฟ้าคราม</span></button>
+        <button type="button" data-theme-palette-choice="golden" style="--swatch:#745300" aria-label="ทองอร่าม (Golden Yellow)" aria-pressed="false"><span class="theme-swatch"></span><span>ทองอร่าม</span></button>
+        <button type="button" data-theme-palette-choice="coffee" style="--swatch:#664329" aria-label="กาแฟ (Coffee Brown)" aria-pressed="false"><span class="theme-swatch"></span><span>กาแฟ</span></button>
+        <button type="button" data-theme-palette-choice="midnight" style="--swatch:#303e78" aria-label="รัตติกาล (Midnight)" aria-pressed="false"><span class="theme-swatch"></span><span>รัตติกาล</span></button>
+        <button type="button" data-theme-palette-choice="mint" style="--swatch:#12695d" aria-label="มิ้นต์ (Mint Green)" aria-pressed="false"><span class="theme-swatch"></span><span>มิ้นต์</span></button>
+        <button type="button" data-theme-palette-choice="lavender" style="--swatch:#5e4b9b" aria-label="ลาเวนเดอร์ (Lavender)" aria-pressed="false"><span class="theme-swatch"></span><span>ลาเวนเดอร์</span></button>
+      </div>
+    </section>
+    <div class="theme-panel-footer">
+      <button id="theme-reset" class="button button-secondary" type="button">คืนค่าเริ่มต้น</button>
+      <p id="theme-storage-status" role="status">บันทึกในอุปกรณ์นี้ และแยกตามบัญชีผู้ใช้</p>
+    </div>
+  </aside>
 
   <main class="page">
     <section id="entry-view" class="entry-view">
@@ -71,8 +117,7 @@
         </div>
         <div class="kiosk-clock-card"><span>เวลาปัจจุบัน</span><strong id="kiosk-clock">--:--:--</strong></div>
       </header>
-      <div class="kiosk-layout">
-        <div class="kiosk-main">
+      <section class="kiosk-student-rfid-grid" aria-label="ข้อมูลนักเรียนและลงเวลา">
           <article class="panel kiosk-details">
             <div class="kiosk-student-grid">
               <div class="kiosk-field kiosk-field-name"><span>ชื่อ - นามสกุล</span><strong id="kiosk-student-name">รอแตะบัตร</strong></div>
@@ -88,30 +133,6 @@
               <div><span>มาสาย</span><strong id="kiosk-late-count">0</strong></div>
             </div>
             <p id="kiosk-absence-note" class="hint kiosk-absence-note">สถานะขาดสรุปหลังสิ้นวัน</p>
-            <div class="kiosk-monthly-summary">
-              <label>สถิติเดือน<input id="kiosk-dashboard-month" type="month"></label>
-              <div class="attendance-month-visual kiosk-monthly-visual" id="kiosk-month-attendance-chart">
-                <figure class="attendance-donut">
-                  <svg viewBox="0 0 180 180" role="img" aria-label="สัดส่วนการมาเรียนรายเดือน">
-                    <circle class="attendance-donut-track" cx="90" cy="90" r="64"></circle>
-                    <g class="attendance-donut-segments" transform="rotate(-90 90 90)">
-                      <circle class="attendance-donut-segment normal" data-status="normal" cx="90" cy="90" r="64"></circle>
-                      <circle class="attendance-donut-segment late" data-status="late" cx="90" cy="90" r="64"></circle>
-                      <circle class="attendance-donut-segment absent" data-status="absent" cx="90" cy="90" r="64"></circle>
-                    </g>
-                    <text class="attendance-donut-total" data-total x="90" y="86">0</text>
-                    <text class="attendance-donut-caption" x="90" y="108">วัน-นักเรียน</text>
-                  </svg>
-                </figure>
-                <div class="attendance-month-legend" aria-label="รายละเอียดการมาเรียน">
-                  <div><span class="attendance-legend-dot normal"></span><span>ปกติ</span><strong><span id="kiosk-month-normal">0</span><small data-percent="normal">0%</small></strong></div>
-                  <div><span class="attendance-legend-dot late"></span><span>มาสาย</span><strong><span id="kiosk-month-late">0</span><small data-percent="late">0%</small></strong></div>
-                  <div><span class="attendance-legend-dot absent"></span><span>ขาด</span><strong><span id="kiosk-month-absent">0</span><small data-percent="absent">0%</small></strong></div>
-                </div>
-                <div class="attendance-student-count"><span>นักเรียนทั้งหมด</span><strong id="kiosk-month-students">0</strong></div>
-              </div>
-              <small>นับเป็นวัน-นักเรียน</small>
-            </div>
           </article>
           <article class="panel kiosk-panel">
             <div class="kiosk-bottom-grid">
@@ -129,33 +150,69 @@
               </div>
             </div>
             <div class="kiosk-scan-heading">
-              <span class="kiosk-wave" aria-hidden="true">RFID</span>
+              <span class="kiosk-wave" aria-hidden="true"></span>
               <div><h2>แตะบัตรนักเรียน</h2><p id="kiosk-scan-instruction" class="kiosk-help">แตะครั้งแรกเพื่อลงเวลาเข้า แตะเพื่อบันทึกเวลาออกได้ตั้งแต่ 13:00 น. ระบบจะล้างข้อมูลส่วนตัวใน 2 วินาที</p></div>
             </div>
             <form id="kiosk-scan-form" class="scan-form" data-mode="scanner">
-              <label for="kiosk-card-input">รหัสบัตร RFID</label>
+              <label class="sr-only" for="kiosk-card-input">รหัสบัตร RFID</label>
               <div class="input-action">
-                <input id="kiosk-card-input" type="text" inputmode="none" autocomplete="off" placeholder="แตะบัตรเพื่ออ่านอัตโนมัติ" required>
+                <input id="kiosk-card-input" type="text" inputmode="none" autocomplete="off" placeholder="แตะบัตร RFID เพื่ออ่านอัตโนมัติ" required>
               </div>
             </form>
             <div id="kiosk-scan-result" class="scan-result" role="status" aria-live="polite">พร้อมรับการสแกน</div>
-            <section class="kiosk-lookup" aria-labelledby="kiosk-lookup-title">
-              <div>
-                <h3 id="kiosk-lookup-title">ดูสถิติย้อนหลัง</h3>
-                <p class="kiosk-help">กรอกเลขประจำตัวหรือรหัสนักเรียนเพื่อดูสถิติสะสม รวมวันขาดถึงวันทำการก่อนหน้า</p>
-              </div>
-              <form id="kiosk-lookup-form" class="kiosk-lookup-form">
-                <label class="sr-only" for="kiosk-lookup-number">เลขประจำตัวหรือรหัสนักเรียน</label>
-                <input id="kiosk-lookup-number" type="search" autocomplete="off" placeholder="เลขประจำตัวนักเรียน" required>
-                <button class="button button-secondary" type="submit">ค้นหาสถิติ</button>
-                <button id="kiosk-lookup-clear" class="button button-secondary" type="button">ล้าง</button>
-              </form>
-              <label class="forecast-rate-control">สมมติการเข้าร่วมโอกาสที่เหลือ
-                <select id="kiosk-forecast-rate"><option value="50">เข้าร่วม 50%</option><option value="100">เข้าร่วม 100%</option></select>
-              </label>
-            </section>
           </article>
-          <article class="panel attendance-trend-panel kiosk-attendance-trend" data-attendance-trend>
+          <section id="kiosk-lookup-panel" class="panel kiosk-lookup" aria-labelledby="kiosk-lookup-title">
+            <div>
+              <h3 id="kiosk-lookup-title">ดูสถิติย้อนหลัง</h3>
+              <p class="kiosk-help">ค้นหาสถิติสะสมและผลพยากรณ์รายบุคคล</p>
+            </div>
+            <form id="kiosk-lookup-form" class="kiosk-lookup-form">
+              <label class="sr-only" for="kiosk-lookup-number">เลขประจำตัวหรือรหัสนักเรียน</label>
+              <input id="kiosk-lookup-number" type="search" autocomplete="off" placeholder="เลขประจำตัวนักเรียน" required>
+              <button class="button button-secondary" type="submit">ค้นหา</button>
+              <button id="kiosk-lookup-clear" class="button button-secondary" type="button">ล้าง</button>
+            </form>
+            <label class="forecast-rate-control">พยากรณ์โอกาสที่เหลือ
+              <select id="kiosk-forecast-rate"><option value="50">เข้าร่วม 50%</option><option value="100">เข้าร่วม 100%</option></select>
+            </label>
+            <div id="kiosk-lookup-result" class="kiosk-lookup-result hidden" role="status" aria-live="polite"></div>
+          </section>
+      </section>
+      <section class="kiosk-dashboard-grid" aria-label="สถิติการเข้าเรียน">
+        <aside id="kiosk-present-card" class="kiosk-present-card">
+          <span class="mode-icon" aria-hidden="true">วันนี้</span>
+          <h2>จำนวนผู้มาเรียนวันนี้</h2>
+          <strong id="kiosk-present-count">0</strong>
+          <span class="kiosk-present-label">คนที่ลงเวลาเข้าแล้ว (รวมมาสาย)</span>
+        </aside>
+        <article class="panel kiosk-month-panel">
+          <div class="kiosk-dashboard-card-heading">
+            <h2>สถิติรายเดือน</h2>
+            <label>เลือกเดือน<input id="kiosk-dashboard-month" type="month"></label>
+          </div>
+          <div class="attendance-month-visual kiosk-monthly-visual" id="kiosk-month-attendance-chart">
+            <figure class="attendance-donut">
+              <svg viewBox="0 0 180 180" role="img" aria-label="สัดส่วนการมาเรียนรายเดือน">
+                <circle class="attendance-donut-track" cx="90" cy="90" r="64"></circle>
+                <g class="attendance-donut-segments" transform="rotate(-90 90 90)">
+                  <circle class="attendance-donut-segment normal" data-status="normal" cx="90" cy="90" r="64"></circle>
+                  <circle class="attendance-donut-segment late" data-status="late" cx="90" cy="90" r="64"></circle>
+                  <circle class="attendance-donut-segment absent" data-status="absent" cx="90" cy="90" r="64"></circle>
+                </g>
+                <text class="attendance-donut-total" data-total x="90" y="86">0</text>
+                <text class="attendance-donut-caption" x="90" y="108">วัน-นักเรียน</text>
+              </svg>
+            </figure>
+            <div class="attendance-month-legend" aria-label="รายละเอียดการมาเรียน">
+              <div><span class="attendance-legend-dot normal"></span><span>ปกติ</span><strong><span id="kiosk-month-normal">0</span><small data-percent="normal">0%</small></strong></div>
+              <div><span class="attendance-legend-dot late"></span><span>มาสาย</span><strong><span id="kiosk-month-late">0</span><small data-percent="late">0%</small></strong></div>
+              <div><span class="attendance-legend-dot absent"></span><span>ขาด</span><strong><span id="kiosk-month-absent">0</span><small data-percent="absent">0%</small></strong></div>
+            </div>
+            <div class="attendance-student-count"><span>นักเรียนทั้งหมด</span><strong id="kiosk-month-students">0</strong></div>
+          </div>
+          <p class="hint kiosk-month-note">ยอดรวมเป็นวัน-นักเรียน</p>
+        </article>
+        <article class="panel attendance-trend-panel kiosk-attendance-trend" data-attendance-trend>
             <div class="section-heading">
               <div><p class="eyebrow">DAILY ATTENDANCE TREND</p><h2>สถิติรายวันตามช่วงวันที่</h2></div>
             </div>
@@ -175,16 +232,8 @@
             </div>
             <div class="attendance-trend-plot" data-trend-plot></div>
             <p class="hint" data-trend-note>แสดงเฉพาะวันทำการในช่วงภาคเรียน; วันขาดนับถึงวันก่อนหน้า</p>
-          </article>
-        </div>
-        <aside id="kiosk-present-card" class="kiosk-present-card">
-          <span class="mode-icon" aria-hidden="true">วันนี้</span>
-          <h2>จำนวนผู้มาเรียนวันนี้</h2>
-          <strong id="kiosk-present-count">0</strong>
-          <span class="kiosk-present-label">คนที่ลงเวลาเข้าแล้ว (รวมมาสาย)</span>
-          <div id="kiosk-lookup-result" class="kiosk-lookup-result hidden" role="status" aria-live="polite"></div>
-        </aside>
-      </div>
+        </article>
+      </section>
     </section>
 
     <section id="app-view" class="hidden">

@@ -30,6 +30,14 @@
   let kioskResetTimer;
   let kioskScanDebounceTimer;
   let kioskScanInProgress = false;
+  const THEME_STORAGE_PREFIX = "activity-theme-v1:";
+  const THEME_MODES = new Set(["light", "dark", "system"]);
+  const THEME_PALETTES = new Set([
+    "ocean", "royal", "emerald", "sunset", "crimson", "sakura",
+    "sky", "golden", "coffee", "midnight", "mint", "lavender"
+  ]);
+  let themeSettings = { mode: "light", palette: "ocean" };
+  let themeStorageUser = "guest";
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
@@ -44,6 +52,114 @@
     toast.classList.remove("hidden");
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => toast.classList.add("hidden"), 4000);
+  }
+
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function updateThemeColor() {
+    const root = document.documentElement;
+    const dark = themeSettings.mode === "dark" || (themeSettings.mode === "system" && systemDark.matches);
+    root.dataset.themeDark = String(dark);
+    $('meta[name="theme-color"]').content = getComputedStyle(root)
+      .getPropertyValue(dark ? "--surface" : "--theme-accent").trim();
+  }
+
+  function applyThemeSettings(save) {
+    const root = document.documentElement;
+    root.dataset.themeMode = themeSettings.mode;
+    root.dataset.themePalette = themeSettings.palette;
+    updateThemeColor();
+    $("#theme-storage-status").textContent = "บันทึกในอุปกรณ์นี้ และแยกตามบัญชีผู้ใช้";
+    $$("[data-theme-mode-choice]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.themeModeChoice === themeSettings.mode));
+    });
+    $$("[data-theme-palette-choice]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.themePaletteChoice === themeSettings.palette));
+    });
+    if (!save) return;
+    try {
+      window.localStorage.setItem(
+        `${THEME_STORAGE_PREFIX}${themeStorageUser}`,
+        JSON.stringify(themeSettings)
+      );
+    } catch (error) {
+      $("#theme-storage-status").textContent = "บันทึกไม่ได้ ธีมนี้จะใช้ได้จนกว่าจะโหลดหน้าใหม่";
+    }
+  }
+
+  function loadThemeSettings(user) {
+    themeStorageUser = user?.id ? `user:${user.id}` : "guest";
+    themeSettings = { mode: "light", palette: "ocean" };
+    try {
+      const saved = window.localStorage.getItem(`${THEME_STORAGE_PREFIX}${themeStorageUser}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (THEME_MODES.has(parsed.mode) && THEME_PALETTES.has(parsed.palette)) {
+          themeSettings = { mode: parsed.mode, palette: parsed.palette };
+        } else {
+          console.warn("Ignoring invalid saved theme settings.");
+        }
+      }
+    } catch (error) {
+      console.error("Could not load saved theme settings.", error);
+      showToast(`อ่านค่าธีมที่บันทึกไว้ไม่สำเร็จ: ${error.message}`, true);
+    }
+    applyThemeSettings(false);
+  }
+
+  function setThemePanelOpen(isOpen) {
+    const panel = $("#theme-panel");
+    const backdrop = $("#theme-backdrop");
+    $(".topbar").inert = isOpen;
+    $("main").inert = isOpen;
+    document.body.classList.toggle("theme-open", isOpen);
+    if (!isOpen) {
+      const target = document.body.classList.contains("kiosk-mode") ? $("#kiosk-card-input") : $("#theme-open");
+      target.focus({ preventScroll: true });
+    }
+    panel.classList.toggle("is-open", isOpen);
+    panel.setAttribute("aria-hidden", String(!isOpen));
+    panel.inert = !isOpen;
+    backdrop.classList.toggle("is-visible", isOpen);
+    $("#theme-open").setAttribute("aria-expanded", String(isOpen));
+    if (isOpen) $("#theme-close").focus();
+  }
+
+  function attachThemeEvents() {
+    systemDark.addEventListener("change", updateThemeColor);
+    $("#theme-open").addEventListener("click", () => setThemePanelOpen(true));
+    $("#theme-close").addEventListener("click", () => setThemePanelOpen(false));
+    $("#theme-backdrop").addEventListener("click", () => setThemePanelOpen(false));
+    $("#theme-reset").addEventListener("click", () => {
+      themeSettings = { mode: "light", palette: "ocean" };
+      applyThemeSettings(true);
+    });
+    $$("[data-theme-mode-choice]").forEach((button) => button.addEventListener("click", () => {
+      themeSettings.mode = button.dataset.themeModeChoice;
+      applyThemeSettings(true);
+    }));
+    $$("[data-theme-palette-choice]").forEach((button) => button.addEventListener("click", () => {
+      themeSettings.palette = button.dataset.themePaletteChoice;
+      applyThemeSettings(true);
+    }));
+    $("#theme-panel").addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setThemePanelOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = Array.from($("#theme-panel").querySelectorAll("button:not(:disabled)"));
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
   }
 
   function setScanResult(message, kind, selector) {
@@ -334,28 +450,34 @@
         return;
       }
 
-      const width = Math.max(680, report.days.length * 44 + 58);
-      const height = 250;
+      const isKioskChart = panel.classList.contains("kiosk-attendance-trend");
+      const width = isKioskChart
+        ? Math.max(260, Math.round(plot.clientWidth || window.innerWidth * 0.4) - 2)
+        : Math.max(680, report.days.length * 44 + 58);
+      const height = isKioskChart
+        ? Math.max(96, plot.clientHeight - 1)
+        : 250;
       const left = 42;
-      const right = 14;
-      const top = 16;
-      const bottom = 36;
+      const right = isKioskChart ? 26 : 14;
+      const top = isKioskChart ? 9 : 16;
+      const bottom = isKioskChart ? 24 : 36;
       const plotWidth = width - left - right;
       const plotHeight = height - top - bottom;
       const baseline = top + plotHeight;
       const maxValue = Math.max(1, state.students.filter((student) => student.active).length);
       const grid = [];
       const tickValues = new Set();
-      for (let tickIndex = 0; tickIndex <= 4; tickIndex += 1) {
-        const value = Math.round(maxValue * tickIndex / 4);
+      const ticks = plotHeight < 84 ? 2 : 4;
+      for (let tickIndex = 0; tickIndex <= ticks; tickIndex += 1) {
+        const value = Math.round(maxValue * tickIndex / ticks);
         if (tickValues.has(value)) continue;
         tickValues.add(value);
         const y = baseline - value / maxValue * plotHeight;
         grid.push(`<line class="attendance-trend-gridline" x1="${left}" y1="${y}" x2="${width - right}" y2="${y}"></line><text class="attendance-trend-axis-label" x="${left - 8}" y="${y + 3}" text-anchor="end">${value}</text>`);
       }
       const slotWidth = plotWidth / report.days.length;
-      const barWidth = Math.max(3, Math.min(24, slotWidth * 0.62));
-      const labelEvery = Math.max(1, Math.ceil(report.days.length / 14));
+      const barWidth = Math.min(isKioskChart ? 28 : 24, slotWidth * 0.72);
+      const labelEvery = Math.max(1, Math.ceil((isKioskChart ? 62 : 44) / slotWidth));
       const bars = report.days.map((day, index) => {
         const x = left + slotWidth * index + (slotWidth - barWidth) / 2;
         let y = baseline;
@@ -365,7 +487,7 @@
           return `<rect class="attendance-trend-bar ${status}" x="${x}" y="${y}" width="${barWidth}" height="${segmentHeight}"></rect>`;
         }).join("");
         const title = `${dateLabel(day.date)} · ปกติ ${day.normal} · มาสาย ${day.late} · ขาด ${day.absent}`;
-        const label = index % labelEvery === 0 || index === report.days.length - 1
+        const label = (report.days.length - 1 - index) % labelEvery === 0
           ? `<text class="attendance-trend-date-label" x="${x + barWidth / 2}" y="${height - 10}" text-anchor="middle">${escapeHtml(attendanceTrendDateLabel(day.date))}</text>`
           : "";
         return `<g><title>${escapeHtml(title)}</title>${segments}${label}</g>`;
@@ -612,7 +734,7 @@
     if (!state.lookupStudentId) return;
     const student = byStudentId(state.lookupStudentId);
     result.classList.remove("hidden");
-    $("#kiosk-present-card").classList.add("has-lookup");
+    $("#kiosk-lookup-panel").classList.add("has-result");
     if (!student) {
       result.textContent = "ไม่พบข้อมูลนักเรียน กรุณาตรวจสอบเลขประจำตัวแล้วลองอีกครั้ง";
       return;
@@ -681,7 +803,7 @@
     $("#kiosk-lookup-number").value = "";
     result.textContent = "";
     result.classList.add("hidden");
-    $("#kiosk-present-card").classList.remove("has-lookup");
+    $("#kiosk-lookup-panel").classList.remove("has-result");
   }
 
   function scheduleKioskScan() {
@@ -1469,6 +1591,7 @@
     message.textContent = "";
     try {
       const { data } = await db.auth.getUser();
+      loadThemeSettings(data.user);
       sessionStorage.setItem("activity-app-mode", state.selectedMode);
       showAuthenticatedUser(data.user, state.selectedMode);
       await loadData();
@@ -1696,6 +1819,13 @@
   }
 
   function attachEvents() {
+    window.addEventListener("resize", renderAttendanceTrend);
+    if (window.ResizeObserver) {
+      const observer = new ResizeObserver(() => {
+        if (document.body.classList.contains("kiosk-mode")) renderAttendanceTrend();
+      });
+      observer.observe($(".kiosk-attendance-trend [data-trend-plot]"));
+    }
     $$(".mode-card").forEach((button) => button.addEventListener("click", () => selectMode(button.dataset.mode)));
     $("#back-to-entry").addEventListener("click", () => {
       loginView.classList.add("hidden");
@@ -1914,7 +2044,9 @@
   }
 
   async function start() {
+    loadThemeSettings(null);
     attachEvents();
+    attachThemeEvents();
     updateKioskClock();
     window.setInterval(updateKioskClock, 1000);
     if (!ready || !clientFactory) {
@@ -1926,6 +2058,7 @@
       const { data, error } = await db.auth.getSession();
       if (error) throw error;
       if (data.session) {
+        loadThemeSettings(data.session.user);
         const savedMode = sessionStorage.getItem("activity-app-mode");
         const mode = savedMode === "scanner" ? "scanner" : "admin";
         showAuthenticatedUser(data.session.user, mode);

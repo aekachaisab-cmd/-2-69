@@ -34,6 +34,7 @@ jobs:
           test -n "$SUPABASE_ANON_KEY" || (echo "Missing SUPABASE_ANON_KEY Actions secret" >&2; exit 1)
           mkdir dist
           cp index.html styles.css app.js logo_shol.png dist/
+          cp -R assets dist/
           node -e "require('fs').writeFileSync('dist/config.js', 'window.APP_CONFIG = ' + JSON.stringify({supabaseUrl: process.env.SUPABASE_URL, supabaseAnonKey: process.env.SUPABASE_ANON_KEY}) + ';');"
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
