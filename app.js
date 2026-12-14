@@ -12,10 +12,12 @@
 
   const state = {
     students: [], activities: [], holidays: [], recentScans: [], todayScans: [], metrics: new Map(),
-    absenceDays: new Map(), absenceCacheKey: "",
+    absenceDays: new Map(), absenceCacheKey: "", activityAttendance: new Map(),
     settings: null, todayCount: 0, normalTodayCount: 0, lateTodayCount: 0, earlyTodayCount: 0,
     presentTodayCount: 0, currentStudent: null, historyPage: 0, historyPageSize: 50,
-    historyTotal: 0, historyRequest: 0, selectedMode: "admin"
+    historyTotal: 0, historyRequest: 0, selectedMode: "admin", dashboardMonth: "",
+    monthlyAttendance: null, reportAttendance: null, reportAttendanceRange: null,
+    lookupStudentId: "", forecastRate: 50, dailyAttendance: null
   };
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => Array.from(document.querySelectorAll(selector));
@@ -98,11 +100,13 @@
     const arrivals = new Map();
     const departures = new Map();
     scans.forEach((scan) => {
-      const target = scan.scan_type === "departure" ? departures : arrivals;
-      const existing = target.get(scan.student_id);
-      if (!existing || (existing.activity_id !== null && scan.activity_id === null) ||
-        (existing.activity_id === scan.activity_id && scan.scanned_at < existing.scanned_at)) {
-        target.set(scan.student_id, scan);
+      if (scan.scan_type === "departure") {
+        if (!departures.has(scan.student_id) || scan.status === "early") departures.set(scan.student_id, scan);
+      } else {
+        const existing = arrivals.get(scan.student_id);
+        if (!existing || scan.status === "normal") {
+          arrivals.set(scan.student_id, { ...scan, status: scan.status === "normal" || existing?.status === "normal" ? "normal" : "late" });
+        }
       }
     });
     const arrivalRecords = Array.from(arrivals.values());
@@ -132,6 +136,109 @@
       scans.push(...page);
       if (page.length < pageSize) return scans;
     }
+  }
+
+  async function loadArrivalScans(from, to, onlyActivities) {
+    if (!from || !to || from > to) return [];
+    const scans = [];
+    const pageSize = 1000;
+    for (let offset = 0; ; offset += pageSize) {
+      let query = db.from("scans").select("student_id,activity_id,scan_date,status,scan_type,scanned_at")
+        .eq("scan_type", "arrival").gte("scan_date", from).lte("scan_date", to)
+        .order("scan_date").order("id");
+      if (onlyActivities) query = query.not("activity_id", "is", null);
+      const page = requireSuccess(await query.range(offset, offset + pageSize - 1)) || [];
+      scans.push(...page);
+      if (page.length < pageSize) return scans;
+    }
+  }
+
+  function yesterdayKey() {
+    const yesterday = new Date(`${todayKey(new Date())}T00:00:00Z`);
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    return calendarKey(yesterday);
+  }
+
+  function isScheduledDate(date) {
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    return (state.settings.weekdays || []).includes(weekday) &&
+      !state.holidays.some((holiday) => holiday.holiday_date === date);
+  }
+
+  function attendanceRollup(scans, students, from, to) {
+    const activeStudents = students.filter((student) => student.active);
+    const activeIds = new Set(activeStudents.map((student) => student.student_id));
+    const absenceEnd = [to, yesterdayKey(), state.settings.period_end].sort()[0];
+    const expectedDays = from <= absenceEnd
+      ? scheduledDaysBetween(from > state.settings.period_start ? from : state.settings.period_start, absenceEnd)
+      : 0;
+    const daily = new Map();
+    scans.forEach((scan) => {
+      if (!activeIds.has(scan.student_id) || scan.scan_date < from || scan.scan_date > to ||
+        scan.scan_date < state.settings.period_start || scan.scan_date > state.settings.period_end ||
+        !isScheduledDate(scan.scan_date)) return;
+      const key = `${scan.student_id}\u0000${scan.scan_date}`;
+      const existing = daily.get(key);
+      if (!existing || scan.status === "normal") daily.set(key, {
+        student_id: scan.student_id,
+        scan_date: scan.scan_date,
+        normal: scan.status === "normal" || Boolean(existing?.normal)
+      });
+    });
+    const historicalPresent = new Map();
+    const perStudent = new Map(activeStudents.map((student) => [student.student_id, {
+      normal: 0, late: 0, present: 0, absent: expectedDays
+    }]));
+    daily.forEach((record) => {
+      const counts = perStudent.get(record.student_id);
+      if (!counts) return;
+      counts.present += 1;
+      if (record.normal) counts.normal += 1;
+      else counts.late += 1;
+      if (record.scan_date <= absenceEnd) {
+        historicalPresent.set(record.student_id, (historicalPresent.get(record.student_id) || 0) + 1);
+      }
+    });
+    perStudent.forEach((counts, studentId) => {
+      counts.absent = Math.max(0, expectedDays - (historicalPresent.get(studentId) || 0));
+    });
+    const totals = Array.from(perStudent.values()).reduce((result, counts) => ({
+      normal: result.normal + counts.normal,
+      late: result.late + counts.late,
+      present: result.present + counts.present,
+      absent: result.absent + counts.absent
+    }), { normal: 0, late: 0, present: 0, absent: 0 });
+    return { students: activeStudents.length, expectedDays, perStudent, ...totals };
+  }
+
+  async function loadDashboardMonth(month) {
+    if (!month || !/^\d{4}-\d{2}$/.test(month)) return;
+    state.dashboardMonth = month;
+    $("#dashboard-month").value = month;
+    $("#kiosk-dashboard-month").value = month;
+    const first = `${month}-01`;
+    const lastDate = new Date(`${first}T00:00:00Z`);
+    lastDate.setUTCMonth(lastDate.getUTCMonth() + 1);
+    lastDate.setUTCDate(0);
+    const last = calendarKey(lastDate);
+    const from = first > state.settings.period_start ? first : state.settings.period_start;
+    const to = [last, todayKey(new Date()), state.settings.period_end].sort()[0];
+    const scans = await loadArrivalScans(from, to, false);
+    state.monthlyAttendance = attendanceRollup(scans, state.students, from, to);
+    renderStats();
+  }
+
+  async function loadActivityAttendance() {
+    const to = todayKey(new Date()) < state.settings.period_end
+      ? todayKey(new Date()) : state.settings.period_end;
+    const scans = await loadArrivalScans(state.settings.period_start, to, true);
+    const attendance = new Map();
+    scans.forEach((scan) => {
+      if (!isScheduledDate(scan.scan_date)) return;
+      if (!attendance.has(scan.student_id)) attendance.set(scan.student_id, new Set());
+      attendance.get(scan.student_id).add(scan.activity_id);
+    });
+    state.activityAttendance = attendance;
   }
 
   function byStudentId(id) {
@@ -218,6 +325,14 @@
     state.lateTodayCount = dailySummary.late;
     state.earlyTodayCount = dailySummary.early;
     state.presentTodayCount = dailySummary.present;
+    await loadActivityAttendance();
+    initializeAttendanceReportFilters();
+    initializeDailyAttendanceFilters();
+    await Promise.all([
+      loadDashboardMonth(state.dashboardMonth || today.slice(0, 7)),
+      loadAttendanceReport(),
+      loadDailyAttendanceReport()
+    ]);
     renderAll();
     await renderHistory();
     if (state.selectedMode === "admin") {
@@ -232,8 +347,11 @@
     renderStats();
     renderStudents();
     renderReports();
+    renderAttendanceReport();
+    renderDailyAttendanceReport();
     renderRecentScans();
     renderKioskSummary();
+    if (state.lookupStudentId) renderKioskLookup();
     renderActivities();
     renderHolidays();
     renderActivityOptions();
@@ -244,11 +362,28 @@
     $("#stat-students").textContent = state.students.filter((student) => student.active).length;
     $("#stat-today").textContent = state.todayCount;
     $("#stat-normal").textContent = state.normalTodayCount;
-    $("#stat-cutoff").textContent = state.settings.cutoff_time.slice(0, 5);
+    $("#stat-late").textContent = state.lateTodayCount;
+    const today = todayKey(new Date());
+    const inTerm = today >= state.settings.period_start && today <= state.settings.period_end;
+    const scheduledToday = inTerm && isScheduledDate(today);
+    $("#stat-absent").textContent = scheduledToday ? "—" : "0";
+    $("#stat-absence-note").textContent = scheduledToday ? "สรุปหลังสิ้นวัน" : "วันนี้ไม่ใช่วันทำการ";
+    $("#kiosk-active-count").textContent = state.students.filter((student) => student.active).length;
     $("#kiosk-present-count").textContent = state.presentTodayCount;
     $("#kiosk-on-time-count").textContent = state.normalTodayCount;
     $("#kiosk-late-count").textContent = state.lateTodayCount;
-    $("#kiosk-early-count").textContent = state.earlyTodayCount;
+    $("#kiosk-absent-count").textContent = scheduledToday ? "—" : "0";
+    $("#kiosk-absence-note").textContent = scheduledToday
+      ? "วันขาดจะสรุปเมื่อผ่านวันทำการนี้แล้ว" : "วันนี้ไม่ใช่วันทำการ";
+    const monthly = state.monthlyAttendance;
+    $("#month-students").textContent = monthly ? monthly.students : "0";
+    $("#month-normal").textContent = monthly ? monthly.normal : "0";
+    $("#month-late").textContent = monthly ? monthly.late : "0";
+    $("#month-absent").textContent = monthly ? monthly.absent : "0";
+    $("#kiosk-month-students").textContent = monthly ? monthly.students : "0";
+    $("#kiosk-month-normal").textContent = monthly ? monthly.normal : "0";
+    $("#kiosk-month-late").textContent = monthly ? monthly.late : "0";
+    $("#kiosk-month-absent").textContent = monthly ? monthly.absent : "0";
   }
 
   function renderRecentScans() {
@@ -294,31 +429,34 @@
       : hasDeparture ? "บันทึกเข้าและออกครบแล้ววันนี้" : "แตะเพื่อบันทึกเวลาออกได้ตั้งแต่ 13:00 น.";
   }
 
-  function handleKioskLookup(event) {
-    event.preventDefault();
-    const query = $("#kiosk-lookup-number").value.trim();
+  function renderKioskLookup() {
     const result = $("#kiosk-lookup-result");
-    if (!query) return;
-
-    const matchesById = state.students.filter((record) => record.student_id === query);
-    const matchesByNumber = state.students.filter((record) => record.student_number && record.student_number === query);
-    const matches = matchesById.length ? matchesById : matchesByNumber;
+    if (!state.lookupStudentId) return;
+    const student = byStudentId(state.lookupStudentId);
     result.classList.remove("hidden");
     $("#kiosk-present-card").classList.add("has-lookup");
-    if (!matches.length) {
+    if (!student) {
       result.textContent = "ไม่พบข้อมูลนักเรียน กรุณาตรวจสอบเลขประจำตัวแล้วลองอีกครั้ง";
       return;
     }
-    if (matches.length > 1) {
-      result.textContent = "พบเลขประจำตัวซ้ำในทะเบียน กรุณาค้นหาด้วยรหัสนักเรียนแทน";
-      return;
-    }
-
-    const student = matches[0];
     const metrics = studentMetrics(student);
+    const forecast = studentForecast(student, state.forecastRate);
     const criteriaEnabled = state.settings.require_days || state.settings.require_hours ||
       state.settings.require_activities || state.settings.require_percent;
     const resultLabel = criteriaEnabled ? (metrics.passed ? "ผ่านเกณฑ์" : "ยังไม่ผ่านเกณฑ์") : "ยังไม่ได้กำหนดเกณฑ์";
+    const categoryLabels = {
+      attendance: "เข้าแถว",
+      organization: "องค์การ/กิจกรรมโรงเรียน",
+      vocational: "ชมรมวิชาชีพ"
+    };
+    const forecasts = Object.entries(forecast.categories).map(([key, category]) => {
+      const current = category.currentPercent === null ? "—" : `${category.currentPercent.toFixed(1)}%`;
+      const projected = category.percent === null ? "—" : `${category.percent.toFixed(1)}%`;
+      return `<div><span>${categoryLabels[key]}</span><strong>${current} → ${projected}</strong><small class="badge ${category.status}">${escapeHtml(category.label)}</small></div>`;
+    }).join("");
+    const activityRows = forecast.activities.length ? forecast.activities.map((activity) =>
+      `<li><span><strong>${escapeHtml(activity.name)}</strong><small>${escapeHtml(activity.category === "organization" ? "องค์การ/กิจกรรมโรงเรียน" : activity.category === "vocational" ? "ชมรมวิชาชีพ" : "ยังไม่จัดหมวด")} · ${escapeHtml(activity.date ? dateLabel(activity.date) : "ไม่ระบุวัน")} · ${activity.hours.toFixed(1)} ชม.</small></span><span>${escapeHtml(activity.status)}${activity.projected ? `<small>คาดรับ ${activity.projected.toFixed(1)} ชม.</small>` : ""}</span></li>`
+    ).join("") : '<li class="muted">ยังไม่มีกิจกรรมที่กำหนด</li>';
     result.innerHTML = `
       <div class="kiosk-lookup-student">
         <strong>${escapeHtml(student.full_name)}</strong>
@@ -332,11 +470,36 @@
         <div><span>ร้อยละปกติ</span><strong>${metrics.percent.toFixed(1)}%</strong></div>
         <div><span>กิจกรรม / ชั่วโมง</span><strong>${metrics.activities} / ${metrics.hours.toFixed(1)}</strong></div>
         <div><span>ผลประเมิน</span><strong>${resultLabel}</strong></div>
-      </div>`;
+      </div>
+      <section class="student-forecast">
+        <h4>พยากรณ์รายบุคคล · เข้าร่วม ${state.forecastRate}% ของโอกาสที่เหลือ</h4>
+        <p>ประเมินจากวันเข้าแถวและกิจกรรมที่ยังไม่ถึงวันจัด โดยเทียบเกณฑ์เดิม (ผ่าน ≥60%, เกือบผ่าน ≥50%)</p>
+        <div class="student-forecast-grid">${forecasts}</div>
+        <strong class="forecast-overall badge ${forecast.overall.status}">ผลรวม: ${escapeHtml(forecast.overall.label)}</strong>
+        <ul class="student-activity-forecast">${activityRows}</ul>
+      </section>`;
+  }
+
+  function handleKioskLookup(event) {
+    event.preventDefault();
+    const query = $("#kiosk-lookup-number").value.trim();
+    if (!query) return;
+    const matchesById = state.students.filter((record) => record.student_id === query);
+    const matchesByNumber = state.students.filter((record) => record.student_number && record.student_number === query);
+    const matches = matchesById.length ? matchesById : matchesByNumber;
+    if (matches.length > 1) {
+      const result = $("#kiosk-lookup-result");
+      result.classList.remove("hidden");
+      result.textContent = "พบเลขประจำตัวซ้ำในทะเบียน กรุณาค้นหาด้วยรหัสนักเรียนแทน";
+      return;
+    }
+    state.lookupStudentId = matches[0]?.student_id || query;
+    renderKioskLookup();
   }
 
   function clearKioskLookup() {
     const result = $("#kiosk-lookup-result");
+    state.lookupStudentId = "";
     $("#kiosk-lookup-number").value = "";
     result.textContent = "";
     result.classList.add("hidden");
@@ -469,6 +632,112 @@
     return { percent, status: "fail", label: "ยังไม่ผ่าน" };
   }
 
+  function forecastResult(percent, missingScheduleHours) {
+    if (missingScheduleHours > 0) {
+      return { status: "incomplete", label: "กำหนดวันกิจกรรม", percent };
+    }
+    if (percent === null) return { status: "unconfigured", label: "ยังไม่กำหนด", percent: null };
+    if (percent >= 60) return { status: "pass", label: "มีแนวโน้มผ่าน", percent };
+    if (percent >= 50) return { status: "near", label: "เสี่ยงเกือบผ่าน", percent };
+    return { status: "fail", label: "เสี่ยงไม่ผ่าน", percent };
+  }
+
+  function forecastActivityCategory(student, category, earnedHours, totalHours, rate) {
+    const attended = state.activityAttendance.get(student.student_id) || new Set();
+    const now = todayKey(new Date());
+    const firstEligibleDate = now > state.settings.period_start ? now : state.settings.period_start;
+    const activities = state.activities.filter((activity) => activity.category === category);
+    let remainingHours = 0;
+    let missingScheduleHours = 0;
+    activities.forEach((activity) => {
+      if (attended.has(activity.id)) return;
+      if (!activity.activity_date) {
+        missingScheduleHours += Number(activity.hours || 0);
+      } else if (activity.activity_date >= firstEligibleDate &&
+        activity.activity_date <= state.settings.period_end) {
+        remainingHours += Number(activity.hours || 0);
+      }
+    });
+    const percent = totalHours
+      ? Math.min(100, (earnedHours + remainingHours * rate) * 100 / totalHours)
+      : null;
+    return {
+      ...forecastResult(percent, missingScheduleHours),
+      currentPercent: totalHours ? Math.min(100, earnedHours * 100 / totalHours) : null,
+      earned: earnedHours, total: totalHours, remaining: remainingHours, missingScheduleHours
+    };
+  }
+
+  function studentForecast(student, percentage) {
+    const summary = state.metrics.get(student.student_id) || {};
+    const rate = percentage / 100;
+    const today = todayKey(new Date());
+    const tomorrow = new Date(`${today}T00:00:00Z`);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const tomorrowKey = calendarKey(tomorrow);
+    let remainingLineupDays = scheduledDaysBetween(
+      tomorrowKey > state.settings.period_start ? tomorrowKey : state.settings.period_start,
+      state.settings.period_end
+    );
+    const todayHasArrival = state.todayScans.some((scan) =>
+      scan.student_id === student.student_id && scan.scan_type === "arrival" && scan.activity_id === null);
+    if (!todayHasArrival && today >= state.settings.period_start && today <= state.settings.period_end &&
+      isScheduledDate(today) && localTime(new Date()) <= state.settings.cutoff_time.slice(0, 5)) {
+      remainingLineupDays += 1;
+    }
+    const lineupTotal = expectedDays();
+    const lineupEarned = Number(summary.lineup_normal_days || 0);
+    const lineupPercent = lineupTotal
+      ? Math.min(100, (lineupEarned + remainingLineupDays * rate) * 100 / lineupTotal)
+      : null;
+    const attendance = {
+      ...forecastResult(lineupPercent, 0),
+      currentPercent: lineupTotal ? Math.min(100, lineupEarned * 100 / lineupTotal) : null,
+      earned: lineupEarned, total: lineupTotal, remaining: remainingLineupDays
+    };
+    const categories = {
+      attendance,
+      organization: forecastActivityCategory(student, "organization",
+        Number(summary.organization_hours || 0),
+        state.activities.filter((activity) => activity.category === "organization")
+          .reduce((sum, activity) => sum + Number(activity.hours || 0), 0), rate),
+      vocational: forecastActivityCategory(student, "vocational",
+        Number(summary.vocational_hours || 0),
+        state.activities.filter((activity) => activity.category === "vocational")
+          .reduce((sum, activity) => sum + Number(activity.hours || 0), 0), rate)
+    };
+    let overall;
+    const results = Object.values(categories);
+    if (results.some((result) => result.status === "incomplete")) {
+      overall = { status: "incomplete", label: "กำหนดวันกิจกรรมก่อน" };
+    } else if (results.some((result) => result.status === "fail" || result.status === "unconfigured")) {
+      overall = { status: "fail", label: "เสี่ยงไม่ผ่าน" };
+    } else if (results.every((result) => result.status === "pass")) {
+      overall = { status: "pass", label: "มีแนวโน้มผ่าน" };
+    } else {
+      overall = { status: "near", label: "เสี่ยงเกือบผ่าน" };
+    }
+    const attended = state.activityAttendance.get(student.student_id) || new Set();
+    const firstEligibleDate = today > state.settings.period_start ? today : state.settings.period_start;
+    const activities = state.activities.map((activity) => {
+      const isAttended = attended.has(activity.id);
+      const categorized = activity.category === "organization" || activity.category === "vocational";
+      const isFuture = categorized && activity.activity_date && activity.activity_date >= firstEligibleDate &&
+        activity.activity_date <= state.settings.period_end && !isAttended;
+      return {
+        name: activity.name,
+        category: activity.category,
+        date: activity.activity_date || "",
+        hours: Number(activity.hours || 0),
+        earned: isAttended ? Number(activity.hours || 0) : 0,
+        projected: isFuture ? Number(activity.hours || 0) * rate : 0,
+        status: isAttended ? "บันทึกแล้ว" : !categorized ? "ยังไม่จัดหมวด" : isFuture ? "โอกาสที่เหลือ" :
+          activity.activity_date ? "ผ่านวันจัดแล้ว" : "ยังไม่ระบุวันจัด"
+      };
+    });
+    return { categories, overall, activities, percentage };
+  }
+
   function overallEvaluation(results) {
     if (results.some((result) => result.status === "fail" || result.status === "unconfigured")) {
       return { status: "fail", label: "ไม่ผ่าน" };
@@ -498,7 +767,8 @@
         const organization = categoryEvaluation(Number(summary.organization_hours || 0), categoryHours.organization);
         const vocational = categoryEvaluation(Number(summary.vocational_hours || 0), categoryHours.vocational);
         const overall = overallEvaluation([attendance, organization, vocational]);
-        return { student, attendance, organization, vocational, overall };
+        const forecast = studentForecast(student, state.forecastRate);
+        return { student, attendance, organization, vocational, overall, forecast };
       })
       .filter((row) => filter === "all" || row.overall.status === filter);
   }
@@ -511,12 +781,257 @@
   function renderReports() {
     if (!state.settings) return;
     $("#report-policy").textContent =
-      `เข้าแถวคิดจากวันสแกนปกติ ÷ วันทำการ ${expectedDays()} วัน; หมวดกิจกรรมคิดจากชั่วโมงที่เข้าร่วม ÷ ชั่วโมงรวมที่กำหนดในหมวด · รายหมวด: ผ่าน ≥60%, เกือบผ่าน 50–<60%, ไม่ผ่าน <50% · ผลรวม: ผ่านเมื่อครบ 3 หมวด, เกือบผ่านเมื่อทุกหมวด ≥50% แต่ยังมีหมวด <60%, ไม่ผ่านเมื่อมีหมวด <50% หรือยังไม่กำหนด · กิจกรรมเก่าที่ยังไม่จัดหมวดให้กำหนดในหน้า ตั้งค่า · เวลาปกติไม่เกิน ${state.settings.cutoff_time.slice(0, 5)} น.`;
+      `เข้าแถวคิดจากวันสแกนปกติ ÷ วันทำการ ${expectedDays()} วัน; หมวดกิจกรรมคิดจากชั่วโมงที่เข้าร่วม ÷ ชั่วโมงรวมที่กำหนดในหมวด · รายหมวด: ผ่าน ≥60%, เกือบผ่าน 50–<60%, ไม่ผ่าน <50% · ผลรวม: ผ่านเมื่อครบ 3 หมวด, เกือบผ่านเมื่อทุกหมวด ≥50% แต่ยังมีหมวด <60%, ไม่ผ่านเมื่อมีหมวด <50% หรือยังไม่กำหนด · พยากรณ์สมมติเข้าร่วม ${state.forecastRate}% ของโอกาสที่เหลือ · กิจกรรมที่ยังไม่ระบุวันจัดสามารถกรอกภายหลังได้ แต่จะยังไม่นับเป็นโอกาสอนาคต · เวลาปกติไม่เกิน ${state.settings.cutoff_time.slice(0, 5)} น.`;
     const rows = reportRows();
     $("#reports-table").innerHTML = rows.length ? rows.map((row, index) => {
       const { student } = row;
-      return `<tr><td>${index + 1}</td><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.student_number || "—")}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.branch || "—")}</td><td>${escapeHtml(student.level || "—")}</td><td>${escapeHtml(student.room || "—")}</td>${reportResultCell(row.attendance)}${reportResultCell(row.organization)}${reportResultCell(row.vocational)}<td><span class="badge ${row.overall.status}">${row.overall.label}</span></td></tr>`;
-    }).join("") : '<tr><td colspan="14">ไม่พบรายชื่อนักเรียนตามตัวกรอง</td></tr>';
+      return `<tr><td>${index + 1}</td><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.student_number || "—")}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.branch || "—")}</td><td>${escapeHtml(student.level || "—")}</td><td>${escapeHtml(student.room || "—")}</td>${reportResultCell(row.attendance)}${reportResultCell(row.organization)}${reportResultCell(row.vocational)}<td><span class="badge ${row.overall.status}">${row.overall.label}</span></td>${forecastResultCell(row.forecast.categories.attendance)}${forecastResultCell(row.forecast.categories.organization)}${forecastResultCell(row.forecast.categories.vocational)}<td><span class="badge ${row.forecast.overall.status}">${row.forecast.overall.label}</span></td></tr>`;
+    }).join("") : '<tr><td colspan="18">ไม่พบรายชื่อนักเรียนตามตัวกรอง</td></tr>';
+  }
+
+  function forecastResultCell(result) {
+    const percent = result.percent === null ? "" : ` ${result.percent.toFixed(1)}%`;
+    return `<td><span class="badge ${result.status}">${escapeHtml(result.label)}${percent}</span></td>`;
+  }
+
+  function initializeAttendanceReportFilters() {
+    const today = todayKey(new Date());
+    const end = today < state.settings.period_start ? state.settings.period_start
+      : today < state.settings.period_end ? today : state.settings.period_end;
+    const monthStart = `${end.slice(0, 7)}-01`;
+    const start = monthStart > state.settings.period_start ? monthStart : state.settings.period_start;
+    if (!$("#attendance-report-from").value) $("#attendance-report-from").value = start;
+    if (!$("#attendance-report-to").value) $("#attendance-report-to").value = end;
+    [
+      ["#attendance-report-branch", "branch", "ทุกสาขา"],
+      ["#attendance-report-level", "level", "ทุกระดับ"],
+      ["#attendance-report-room", "room", "ทุกห้อง"]
+    ].forEach(([selector, field, placeholder]) => {
+      const select = $(selector);
+      const selected = select.value;
+      const values = Array.from(new Set(state.students.map((student) => student[field]).filter(Boolean))).sort();
+      select.innerHTML = `<option value="">${placeholder}</option>` + values.map((value) =>
+        `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("");
+      if (values.includes(selected)) select.value = selected;
+    });
+  }
+
+  async function loadAttendanceReport() {
+    const requestedFrom = $("#attendance-report-from").value;
+    const requestedTo = $("#attendance-report-to").value;
+    if (!requestedFrom || !requestedTo || requestedFrom > requestedTo) {
+      throw new Error("ช่วงวันที่รายงานไม่ถูกต้อง");
+    }
+    const from = requestedFrom > state.settings.period_start ? requestedFrom : state.settings.period_start;
+    const latest = [requestedTo, todayKey(new Date()), state.settings.period_end].sort()[0];
+    const to = latest < from ? from : latest;
+    const scans = latest < from ? [] : await loadArrivalScans(from, to, false);
+    state.reportAttendanceRange = { from, to };
+    state.reportAttendance = attendanceRollup(scans, state.students, from, to);
+    renderAttendanceReport();
+  }
+
+  function renderAttendanceReport() {
+    const report = state.reportAttendance;
+    if (!report) return;
+    const branch = $("#attendance-report-branch").value;
+    const level = $("#attendance-report-level").value;
+    const room = $("#attendance-report-room").value;
+    const risk = $("#attendance-report-risk").value;
+    const query = $("#attendance-report-search").value.trim().toLocaleLowerCase();
+    const filteredRows = state.students.filter((student) => student.active &&
+      (!branch || student.branch === branch) &&
+      (!level || student.level === level) &&
+      (!room || student.room === room) &&
+      [student.student_id, student.student_number, student.full_name, student.class_name]
+        .some((value) => String(value || "").toLocaleLowerCase().includes(query)));
+    const cohortRows = filteredRows.map((student) => ({
+      student,
+      counts: report.perStudent.get(student.student_id) || { normal: 0, late: 0, absent: report.expectedDays },
+      forecast: studentForecast(student, state.forecastRate)
+    }));
+    const needsFollowUp = (status) => ["fail", "near", "incomplete", "unconfigured"].includes(status);
+    $("#forecast-risk-attendance").textContent = cohortRows.filter((row) => needsFollowUp(row.forecast.categories.attendance.status)).length;
+    $("#forecast-risk-organization").textContent = cohortRows.filter((row) => needsFollowUp(row.forecast.categories.organization.status)).length;
+    $("#forecast-risk-vocational").textContent = cohortRows.filter((row) => needsFollowUp(row.forecast.categories.vocational.status)).length;
+    $("#forecast-risk-overall").textContent = cohortRows.filter((row) => needsFollowUp(row.forecast.overall.status)).length;
+    const selectedRows = cohortRows.filter((row) => !risk || row.forecast.overall.status === risk);
+    const selectedStudents = selectedRows.map((row) => row.student);
+    const studentIds = new Set(selectedStudents.map((student) => student.student_id));
+    const totals = Array.from(report.perStudent.entries())
+      .filter(([studentId]) => studentIds.has(studentId))
+      .reduce((sum, [, counts]) => ({
+        normal: sum.normal + counts.normal,
+        late: sum.late + counts.late,
+        absent: sum.absent + counts.absent
+      }), { normal: 0, late: 0, absent: 0 });
+    $("#attendance-report-students").textContent = selectedStudents.length;
+    $("#attendance-report-normal").textContent = totals.normal;
+    $("#attendance-report-absent").textContent = totals.absent;
+    $("#attendance-report-late").textContent = totals.late;
+    const range = state.reportAttendanceRange;
+    $("#attendance-report-note").textContent = range
+      ? `ช่วงข้อมูล ${dateLabel(range.from)} ถึง ${dateLabel(range.to)} · ยอดรายเดือน/ช่วงวันที่นับเป็นวัน-นักเรียน · วันขาดสรุปถึงวันทำการก่อนหน้า · พยากรณ์ใช้สมมติฐานเข้าร่วม ${state.forecastRate}% ของโอกาสที่เหลือ`
+      : "";
+    $("#attendance-report-table").innerHTML = selectedRows.length ? selectedRows.map(({ student, counts, forecast }) =>
+      `<tr><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.branch || "—")}</td><td>${escapeHtml(student.level || "—")}</td><td>${escapeHtml(student.room || "—")}</td><td>${counts.normal}</td><td>${counts.late}</td><td>${counts.absent}</td>${forecastResultCell(forecast.categories.attendance)}${forecastResultCell(forecast.categories.organization)}${forecastResultCell(forecast.categories.vocational)}<td><span class="badge ${forecast.overall.status}">${escapeHtml(forecast.overall.label)}</span></td></tr>`
+    ).join("") : '<tr><td colspan="12">ไม่พบข้อมูลตามตัวกรอง</td></tr>';
+  }
+
+  function initializeDailyAttendanceFilters() {
+    const dateInput = $("#daily-attendance-date");
+    if (!dateInput.value) dateInput.value = todayKey(new Date());
+    [
+      ["#daily-attendance-level", "level", "ทุกชั้นปี"],
+      ["#daily-attendance-branch", "branch", "ทุกสาขา"],
+      ["#daily-attendance-room", "room", "ทุกห้อง"]
+    ].forEach(([selector, field, placeholder]) => {
+      const select = $(selector);
+      const selected = select.value;
+      const values = Array.from(new Set(state.students.map((student) => student[field]).filter(Boolean)))
+        .sort((left, right) => String(left).localeCompare(String(right), "th", { numeric: true, sensitivity: "base" }));
+      select.innerHTML = `<option value="">${placeholder}</option>` + values.map((value) =>
+        `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("");
+      if (values.includes(selected)) select.value = selected;
+    });
+  }
+
+  async function loadDailyAttendanceReport() {
+    const date = $("#daily-attendance-date").value;
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new Error("วันที่รายงานไม่ถูกต้อง");
+    }
+    const scans = await loadArrivalScans(date, date, false);
+    const activeStudents = state.students.filter((student) => student.active);
+    const activeIds = new Set(activeStudents.map((student) => student.student_id));
+    const arrivals = new Map();
+    scans.forEach((scan) => {
+      if (!activeIds.has(scan.student_id)) return;
+      const record = arrivals.get(scan.student_id) || { normal: false, firstScanAt: null };
+      record.normal = record.normal || scan.status === "normal";
+      const scanTime = scan.scanned_at ? Date.parse(scan.scanned_at) : NaN;
+      if (!Number.isNaN(scanTime) && (record.firstScanAt === null || scanTime < record.firstScanAt)) {
+        record.firstScanAt = scanTime;
+      }
+      arrivals.set(scan.student_id, record);
+    });
+
+    const today = todayKey(new Date());
+    const inTerm = date >= state.settings.period_start && date <= state.settings.period_end;
+    const isScheduled = inTerm && isScheduledDate(date);
+    const statusLabels = {
+      normal: "มาปกติ", late: "มาสาย", absent: "ขาด",
+      pending: "รอสรุป", future: "ยังไม่ถึงวัน", offday: "ไม่มีเรียน"
+    };
+    const rows = activeStudents.map((student) => {
+      const attendance = arrivals.get(student.student_id);
+      const status = attendance ? (attendance.normal ? "normal" : "late")
+        : isScheduled ? (date < today ? "absent" : date === today ? "pending" : "future")
+          : "offday";
+      return {
+        student,
+        status,
+        statusLabel: statusLabels[status],
+        firstScanAt: attendance && attendance.firstScanAt !== null ? attendance.firstScanAt : null
+      };
+    });
+    state.dailyAttendance = { date, rows };
+    renderDailyAttendanceReport();
+  }
+
+  function dailyAttendanceRowsForView() {
+    if (!state.dailyAttendance) return [];
+    const level = $("#daily-attendance-level").value;
+    const branch = $("#daily-attendance-branch").value;
+    const room = $("#daily-attendance-room").value;
+    const compareField = (left, right) => String(left || "").localeCompare(
+      String(right || ""), "th", { numeric: true, sensitivity: "base" }
+    );
+    return state.dailyAttendance.rows.filter(({ student }) =>
+      (!level || student.level === level) &&
+      (!branch || student.branch === branch) &&
+      (!room || student.room === room)
+    ).sort((left, right) => {
+      for (const field of ["level", "branch", "room", "student_number"]) {
+        const order = compareField(left.student[field], right.student[field]);
+        if (order) return order;
+      }
+      return compareField(left.student.student_id, right.student.student_id);
+    });
+  }
+
+  function renderDailyAttendanceReport() {
+    const report = state.dailyAttendance;
+    if (!report) return;
+    const rows = dailyAttendanceRowsForView();
+    const counts = rows.reduce((summary, row) => {
+      summary[row.status] = (summary[row.status] || 0) + 1;
+      return summary;
+    }, {});
+    $("#daily-attendance-total").textContent = rows.length;
+    $("#daily-attendance-normal").textContent = counts.normal || 0;
+    $("#daily-attendance-late").textContent = counts.late || 0;
+    $("#daily-attendance-absent").textContent = counts.absent || 0;
+    $("#daily-attendance-pending").textContent = counts.pending || 0;
+    $("#daily-attendance-note").textContent =
+      `${dateLabel(report.date)} · เรียงตามชั้นปี สาขา ห้อง และเลขที่ · วันปัจจุบันจะแสดง “รอสรุป” แทนขาดจนกว่าจะผ่านวันทำการ`;
+    $("#daily-attendance-table").innerHTML = rows.length ? rows.map(({ student, status, statusLabel, firstScanAt }, index) =>
+      `<tr><td>${index + 1}</td><td>${escapeHtml(student.level || "—")}</td><td>${escapeHtml(student.branch || "—")}</td><td>${escapeHtml(student.room || "—")}</td><td>${escapeHtml(student.student_number || "—")}</td><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.full_name)}</td><td>${firstScanAt === null ? "—" : escapeHtml(displayTime(new Date(firstScanAt)))}</td><td><span class="badge ${status}">${statusLabel}</span></td></tr>`
+    ).join("") : '<tr><td colspan="9">ไม่พบรายชื่อนักเรียนตามตัวกรอง</td></tr>';
+  }
+
+  function exportDailyAttendance() {
+    if (!window.XLSX) {
+      showToast("โหลดเครื่องมือสร้าง Excel ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่", true);
+      return;
+    }
+    if (!state.dailyAttendance) {
+      showToast("กรุณาโหลดรายงานการมาเรียนก่อนส่งออก", true);
+      return;
+    }
+    const rows = dailyAttendanceRowsForView();
+    const counts = rows.reduce((summary, row) => {
+      summary[row.status] = (summary[row.status] || 0) + 1;
+      return summary;
+    }, {});
+    const sheetData = [
+      ["สรุปการมาเรียนรายวัน"],
+      [`วันที่ ${dateLabel(state.dailyAttendance.date)}`],
+      ["นักเรียนทั้งหมด", rows.length, "มาปกติ", counts.normal || 0, "มาสาย", counts.late || 0,
+        "ขาด", counts.absent || 0, "รอสรุปวันนี้", counts.pending || 0],
+      [],
+      ["ลำดับ", "ชั้นปี", "สาขา", "ห้อง", "เลขที่", "รหัสนักเรียน", "ชื่อ-นามสกุล", "เวลาเข้า", "สถานะ"],
+      ...rows.map(({ student, statusLabel, firstScanAt }, index) => [
+        index + 1, student.level || "", student.branch || "", student.room || "",
+        student.student_number || "", student.student_id, student.full_name,
+        firstScanAt === null ? "" : displayTime(new Date(firstScanAt)), statusLabel
+      ])
+    ];
+    try {
+      const sheet = window.XLSX.utils.aoa_to_sheet(sheetData);
+      sheet["!cols"] = [
+        { wch: 8 }, { wch: 12 }, { wch: 24 }, { wch: 12 }, { wch: 9 },
+        { wch: 17 }, { wch: 30 }, { wch: 14 }, { wch: 17 }
+      ];
+      sheet["!autofilter"] = { ref: `A5:I${sheetData.length}` };
+      const workbook = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(workbook, sheet, "การมาเรียนรายวัน");
+      window.XLSX.writeFile(workbook, `daily-attendance-${state.dailyAttendance.date}.xlsx`);
+    } catch (error) {
+      showToast(`ส่งออก Excel ไม่สำเร็จ: ${error.message}`, true);
+    }
+  }
+
+  function printDailyAttendance() {
+    if (!state.dailyAttendance) {
+      showToast("กรุณาโหลดรายงานการมาเรียนก่อนพิมพ์", true);
+      return;
+    }
+    setActiveView("reports-view");
+    const cleanup = () => document.body.classList.remove("print-daily-attendance");
+    document.body.classList.add("print-daily-attendance");
+    window.addEventListener("afterprint", cleanup, { once: true });
+    window.print();
   }
 
   function historyQuery(from, to, search, offset, limit) {
@@ -587,7 +1102,7 @@
 
   function renderActivities() {
     $("#activity-list").innerHTML = state.activities.length ? state.activities.map((activity) =>
-      `<div class="manage-item activity-manage-item"><span>${escapeHtml(activity.name)}<small>${Number(activity.hours).toFixed(1)} ชั่วโมง</small></span><label class="activity-category-control"><span class="sr-only">หมวดกิจกรรม ${escapeHtml(activity.name)}</span><select class="activity-category-select" data-id="${escapeHtml(activity.id)}"><option value="unassigned"${activity.category === "unassigned" ? " selected" : ""}>ยังไม่จัดหมวด</option><option value="organization"${activity.category === "organization" ? " selected" : ""}>องค์การ/กิจกรรมโรงเรียน</option><option value="vocational"${activity.category === "vocational" ? " selected" : ""}>ชมรมวิชาชีพ</option></select></label><button class="row-action activity-delete" data-id="${escapeHtml(activity.id)}" type="button">ลบ</button></div>`
+      `<div class="manage-item activity-manage-item"><span>${escapeHtml(activity.name)}<small>${Number(activity.hours).toFixed(1)} ชั่วโมง</small></span><label class="activity-date-control"><span class="sr-only">วันจัดกิจกรรม ${escapeHtml(activity.name)}</span><input class="activity-date-input" data-id="${escapeHtml(activity.id)}" type="date" value="${escapeHtml(activity.activity_date || "")}" aria-label="วันจัดกิจกรรม ${escapeHtml(activity.name)}"></label><label class="activity-category-control"><span class="sr-only">หมวดกิจกรรม ${escapeHtml(activity.name)}</span><select class="activity-category-select" data-id="${escapeHtml(activity.id)}"><option value="unassigned"${activity.category === "unassigned" ? " selected" : ""}>ยังไม่จัดหมวด</option><option value="organization"${activity.category === "organization" ? " selected" : ""}>องค์การ/กิจกรรมโรงเรียน</option><option value="vocational"${activity.category === "vocational" ? " selected" : ""}>ชมรมวิชาชีพ</option></select></label><button class="row-action activity-delete" data-id="${escapeHtml(activity.id)}" type="button">ลบ</button></div>`
     ).join("") : '<p class="muted">ยังไม่มีกิจกรรม</p>';
   }
 
@@ -912,7 +1427,8 @@
     const data = Object.fromEntries(new FormData(event.currentTarget).entries());
     try {
       requireSuccess(await db.from("activities").insert({
-        name: data.name.trim(), hours: Number(data.hours), category: data.category
+        name: data.name.trim(), activity_date: data.activity_date || null,
+        hours: Number(data.hours), category: data.category
       }));
       event.currentTarget.reset();
       await loadData();
@@ -937,25 +1453,31 @@
     const sheetData = [
       ["สรุปผลการประเมินกิจกรรม"],
       [`ภาคเรียน ${dateLabel(state.settings.period_start)} ถึง ${dateLabel(state.settings.period_end)}`],
-      ["เกณฑ์รายหมวด: ผ่านตั้งแต่ 60%, เกือบผ่าน 50–ต่ำกว่า 60%, ไม่ผ่านต่ำกว่า 50%; ผลรวมเกือบผ่านเมื่อทุกหมวดตั้งแต่ 50% แต่ยังมีหมวดต่ำกว่า 60%; เข้าแถวคิดจากวันสแกนปกติ/วันทำการ, กิจกรรมคิดจากชั่วโมงที่เข้าร่วม/ชั่วโมงรวมในหมวด"],
+      [`เกณฑ์รายหมวด: ผ่านตั้งแต่ 60%, เกือบผ่าน 50–ต่ำกว่า 60%, ไม่ผ่านต่ำกว่า 50%; ผลรวมเกือบผ่านเมื่อทุกหมวดตั้งแต่ 50% แต่ยังมีหมวดต่ำกว่า 60%; พยากรณ์สมมติเข้าร่วม ${state.forecastRate}% ของโอกาสที่เหลือ; วันจัดกิจกรรมที่ไม่ระบุจะถูกแจ้งเป็นข้อมูลไม่ครบ`],
       ["ลำดับ", "รหัสนักเรียน", "เลขที่", "ชื่อ-นามสกุล", "สาขา", "ชั้นปี", "ห้อง",
         "เข้าแถว (%)", "ผลเข้าแถว", "องค์การ/กิจกรรมโรงเรียน (%)", "ผลองค์การฯ",
-        "ชมรมวิชาชีพ (%)", "ผลชมรม", "ผลรวม"],
+        "ชมรมวิชาชีพ (%)", "ผลชมรม", "ผลรวม", "พยากรณ์เข้าแถว", "พยากรณ์องค์การฯ",
+        "พยากรณ์ชมรม", "ผลรวมคาดการณ์"],
       ...rows.map((row, index) => [
         index + 1, row.student.student_id, row.student.student_number || "",
         row.student.full_name, row.student.branch || "", row.student.level || "", row.student.room || "",
         row.attendance.percent === null ? "" : row.attendance.percent / 100, row.attendance.label,
         row.organization.percent === null ? "" : row.organization.percent / 100, row.organization.label,
         row.vocational.percent === null ? "" : row.vocational.percent / 100, row.vocational.label,
-        row.overall.label
+        row.overall.label,
+        `${row.forecast.categories.attendance.label}${row.forecast.categories.attendance.percent === null ? "" : ` (${row.forecast.categories.attendance.percent.toFixed(1)}%)`}`,
+        `${row.forecast.categories.organization.label}${row.forecast.categories.organization.percent === null ? "" : ` (${row.forecast.categories.organization.percent.toFixed(1)}%)`}`,
+        `${row.forecast.categories.vocational.label}${row.forecast.categories.vocational.percent === null ? "" : ` (${row.forecast.categories.vocational.percent.toFixed(1)}%)`}`,
+        row.forecast.overall.label
       ])
     ];
     const sheet = window.XLSX.utils.aoa_to_sheet(sheetData);
     sheet["!cols"] = [
       { wch: 7 }, { wch: 16 }, { wch: 8 }, { wch: 30 }, { wch: 22 }, { wch: 12 }, { wch: 10 },
-      { wch: 13 }, { wch: 18 }, { wch: 22 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 12 }
+      { wch: 13 }, { wch: 18 }, { wch: 22 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 12 },
+      { wch: 24 }, { wch: 24 }, { wch: 24 }, { wch: 24 }
     ];
-    sheet["!autofilter"] = { ref: `A4:N${sheetData.length}` };
+    sheet["!autofilter"] = { ref: `A4:R${sheetData.length}` };
     for (let rowIndex = 4; rowIndex < sheetData.length; rowIndex += 1) {
       [7, 9, 11].forEach((columnIndex) => {
         const cell = sheet[window.XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex })];
@@ -1014,6 +1536,57 @@
     });
     $("#kiosk-lookup-form").addEventListener("submit", handleKioskLookup);
     $("#kiosk-lookup-clear").addEventListener("click", clearKioskLookup);
+    ["#dashboard-month", "#kiosk-dashboard-month"].forEach((selector) => {
+      $(selector).addEventListener("change", async (event) => {
+        try {
+          await loadDashboardMonth(event.currentTarget.value);
+        } catch (error) {
+          showToast(`โหลดสถิติรายเดือนไม่สำเร็จ: ${error.message}`, true);
+        }
+      });
+    });
+    $("#attendance-report-run").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await loadAttendanceReport();
+      } catch (error) {
+        showToast(`โหลดสรุปการเข้าเรียนไม่สำเร็จ: ${error.message}`, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    ["#attendance-report-branch", "#attendance-report-level", "#attendance-report-room"].forEach((selector) => {
+      $(selector).addEventListener("change", renderAttendanceReport);
+    });
+    $("#attendance-report-risk").addEventListener("change", renderAttendanceReport);
+    $("#attendance-report-search").addEventListener("input", renderAttendanceReport);
+    $("#daily-attendance-run").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await loadDailyAttendanceReport();
+      } catch (error) {
+        showToast(`โหลดรายงานการมาเรียนไม่สำเร็จ: ${error.message}`, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    ["#daily-attendance-level", "#daily-attendance-branch", "#daily-attendance-room"].forEach((selector) => {
+      $(selector).addEventListener("change", renderDailyAttendanceReport);
+    });
+    $("#daily-attendance-export").addEventListener("click", exportDailyAttendance);
+    $("#daily-attendance-print").addEventListener("click", printDailyAttendance);
+    ["#kiosk-forecast-rate", "#report-forecast-rate"].forEach((selector) => {
+      $(selector).addEventListener("change", (event) => {
+        state.forecastRate = Number(event.currentTarget.value);
+        $("#kiosk-forecast-rate").value = String(state.forecastRate);
+        $("#report-forecast-rate").value = String(state.forecastRate);
+        renderReports();
+        renderAttendanceReport();
+        if (state.lookupStudentId) renderKioskLookup();
+      });
+    });
     $("#student-form").addEventListener("submit", handleStudentSubmit);
     $("#student-csv").addEventListener("change", handleStudentImport);
     $("#settings-form").addEventListener("submit", handleSettingsSave);
@@ -1115,6 +1688,24 @@
       }
     });
     $("#activity-list").addEventListener("change", async (event) => {
+      const dateInput = event.target.closest(".activity-date-input");
+      if (dateInput) {
+        const activity = state.activities.find((item) => item.id === dateInput.dataset.id);
+        if (!activity || (dateInput.value || "") === (activity.activity_date || "")) return;
+        dateInput.disabled = true;
+        try {
+          requireSuccess(await db.from("activities").update({
+            activity_date: dateInput.value || null
+          }).eq("id", activity.id));
+          await loadData();
+          showToast(`บันทึกวันจัดกิจกรรม “${activity.name}” แล้ว`);
+        } catch (error) {
+          dateInput.disabled = false;
+          dateInput.value = activity.activity_date || "";
+          showToast(`บันทึกวันจัดกิจกรรมไม่สำเร็จ: ${error.message}`, true);
+        }
+        return;
+      }
       const select = event.target.closest(".activity-category-select");
       if (!select) return;
       const activity = state.activities.find((item) => item.id === select.dataset.id);

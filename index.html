@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#155c9a">
   <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=12">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script defer src="app.js?v=14"></script>
+  <script defer src="app.js?v=16"></script>
 </head>
 <body>
   <header class="topbar">
@@ -82,9 +82,21 @@
               <div class="kiosk-field"><span>เลขที่</span><strong id="kiosk-student-number">—</strong></div>
             </div>
             <div class="kiosk-daily-stats" aria-label="สรุปการลงเวลาวันนี้">
+              <div><span>นักเรียนทั้งหมด</span><strong id="kiosk-active-count">0</strong></div>
               <div><span>มาปกติ</span><strong id="kiosk-on-time-count">0</strong></div>
+              <div><span>ขาด</span><strong id="kiosk-absent-count">—</strong></div>
               <div><span>มาสาย</span><strong id="kiosk-late-count">0</strong></div>
-              <div><span>ออกก่อน</span><strong id="kiosk-early-count">0</strong></div>
+            </div>
+            <p id="kiosk-absence-note" class="hint kiosk-absence-note">สถานะขาดสรุปหลังสิ้นวัน</p>
+            <div class="kiosk-monthly-summary">
+              <label>สถิติเดือน<input id="kiosk-dashboard-month" type="month"></label>
+              <div class="attendance-month-stats">
+                <div><span>นักเรียน</span><strong id="kiosk-month-students">0</strong></div>
+                <div><span>ปกติ</span><strong id="kiosk-month-normal">0</strong></div>
+                <div><span>สาย</span><strong id="kiosk-month-late">0</strong></div>
+                <div><span>ขาด</span><strong id="kiosk-month-absent">0</strong></div>
+              </div>
+              <small>นับเป็นวัน-นักเรียน</small>
             </div>
           </article>
           <article class="panel kiosk-panel">
@@ -124,6 +136,9 @@
                 <button class="button button-secondary" type="submit">ค้นหาสถิติ</button>
                 <button id="kiosk-lookup-clear" class="button button-secondary" type="button">ล้าง</button>
               </form>
+              <label class="forecast-rate-control">สมมติการเข้าร่วมโอกาสที่เหลือ
+                <select id="kiosk-forecast-rate"><option value="50">เข้าร่วม 50%</option><option value="100">เข้าร่วม 100%</option></select>
+              </label>
             </section>
           </article>
         </div>
@@ -155,8 +170,19 @@
           <article class="stat-card"><span>นักเรียนในระบบ</span><strong id="stat-students">—</strong><small>รายชื่อที่เปิดใช้งาน</small></article>
           <article class="stat-card"><span>เข้าเรียนวันนี้</span><strong id="stat-today">—</strong><small>จำนวนนักเรียนที่ลงเวลาเข้า</small></article>
           <article class="stat-card"><span>ปกติก่อนเวลา</span><strong id="stat-normal">—</strong><small>สแกนไม่เกินเวลาที่กำหนด</small></article>
-          <article class="stat-card"><span>เกณฑ์เวลาปกติ</span><strong id="stat-cutoff">08:30</strong><small>ปรับได้ในการตั้งค่า</small></article>
+          <article class="stat-card"><span>ขาดวันนี้</span><strong id="stat-absent">—</strong><small id="stat-absence-note">สรุปหลังสิ้นวัน</small></article>
+          <article class="stat-card"><span>มาสายวันนี้</span><strong id="stat-late">—</strong><small>นับรายคน ไม่ซ้ำ</small></article>
         </div>
+        <article class="panel attendance-month-panel">
+          <div class="section-heading"><div><p class="eyebrow">MONTHLY ATTENDANCE</p><h2>สรุปการเข้าแถวรายเดือน</h2></div><label>เลือกเดือน<input id="dashboard-month" type="month"></label></div>
+          <div class="attendance-month-stats">
+            <div><span>นักเรียนทั้งหมด</span><strong id="month-students">0</strong></div>
+            <div><span>มาปกติ (วัน-นักเรียน)</span><strong id="month-normal">0</strong></div>
+            <div><span>มาสาย (วัน-นักเรียน)</span><strong id="month-late">0</strong></div>
+            <div><span>ขาด (วัน-นักเรียน)</span><strong id="month-absent">0</strong></div>
+          </div>
+          <p class="hint">ยอดรายเดือนนับเป็นจำนวนวัน-นักเรียน; วันขาดสรุปถึงวันทำการก่อนหน้าเพื่อไม่ตัดสินว่าวันนี้ขาดก่อนสิ้นวัน</p>
+        </article>
         <div class="scan-layout">
           <article class="panel scan-panel">
             <div class="section-heading"><div><p class="eyebrow">QUICK CHECK-IN</p><h2>สแกนบัตรนักเรียน</h2></div><span class="live-dot">พร้อมใช้งาน</span></div>
@@ -198,6 +224,76 @@
       </section>
 
       <section id="reports-view" class="app-section hidden">
+        <article id="daily-attendance-panel" class="panel daily-attendance-panel">
+          <div class="section-heading">
+            <div><p class="eyebrow">DAILY ATTENDANCE</p><h2>สรุปการมาเรียนรายวัน</h2></div>
+            <div class="report-actions">
+              <button id="daily-attendance-print" class="button button-secondary" type="button">พิมพ์ / บันทึก PDF</button>
+              <button id="daily-attendance-export" class="button button-primary" type="button">ส่งออก Excel (.xlsx)</button>
+            </div>
+          </div>
+          <div class="daily-attendance-filters">
+            <label>วันที่<input id="daily-attendance-date" type="date"></label>
+            <label>ชั้นปี<select id="daily-attendance-level"><option value="">ทุกชั้นปี</option></select></label>
+            <label>สาขา<select id="daily-attendance-branch"><option value="">ทุกสาขา</option></select></label>
+            <label>ห้อง<select id="daily-attendance-room"><option value="">ทุกห้อง</option></select></label>
+            <button id="daily-attendance-run" class="button button-primary" type="button">แสดงผล</button>
+          </div>
+          <div class="daily-attendance-stats">
+            <div><span>นักเรียนทั้งหมด</span><strong id="daily-attendance-total">0</strong></div>
+            <div><span>มาปกติ</span><strong id="daily-attendance-normal">0</strong></div>
+            <div><span>มาสาย</span><strong id="daily-attendance-late">0</strong></div>
+            <div><span>ขาด</span><strong id="daily-attendance-absent">0</strong></div>
+            <div><span>รอสรุปวันนี้</span><strong id="daily-attendance-pending">0</strong></div>
+          </div>
+          <p id="daily-attendance-note" class="hint">เรียงตามชั้นปี สาขา ห้อง และเลขที่ · วันปัจจุบันยังไม่สรุปผู้ขาดจนกว่าจะผ่านวันทำการ</p>
+          <div class="table-wrap">
+            <table class="daily-attendance-table"><thead><tr>
+              <th>ลำดับ</th><th>ชั้นปี</th><th>สาขา</th><th>ห้อง</th><th>เลขที่</th>
+              <th>รหัสนักเรียน</th><th>ชื่อ-นามสกุล</th><th>เวลาเข้า</th><th>สถานะ</th>
+            </tr></thead><tbody id="daily-attendance-table"></tbody></table>
+          </div>
+        </article>
+        <article class="panel attendance-report-panel">
+          <div class="section-heading">
+            <div><p class="eyebrow">ATTENDANCE INSIGHTS</p><h2>สรุปผลการเข้าเรียน</h2></div>
+            <div class="forecast-rate-control">
+              <label for="report-forecast-rate">สมมติการเข้าร่วมโอกาสที่เหลือ</label>
+              <select id="report-forecast-rate"><option value="50">50%</option><option value="100">100%</option></select>
+            </div>
+          </div>
+          <div class="attendance-report-filters">
+            <label>ตั้งแต่<input id="attendance-report-from" type="date"></label>
+            <label>ถึง<input id="attendance-report-to" type="date"></label>
+            <label>สาขา<select id="attendance-report-branch"><option value="">ทุกสาขา</option></select></label>
+            <label>ระดับ<select id="attendance-report-level"><option value="">ทุกระดับ</option></select></label>
+            <label>ห้อง<select id="attendance-report-room"><option value="">ทุกห้อง</option></select></label>
+            <label>กลุ่มพยากรณ์<select id="attendance-report-risk"><option value="">ทุกกลุ่ม</option><option value="fail">เสี่ยงไม่ผ่าน</option><option value="near">เสี่ยงเกือบผ่าน</option><option value="pass">มีแนวโน้มผ่าน</option><option value="incomplete">วันกิจกรรมไม่ครบ</option></select></label>
+            <label>ค้นหานักเรียน<input id="attendance-report-search" type="search" placeholder="ชื่อหรือรหัสนักเรียน"></label>
+            <button id="attendance-report-run" class="button button-primary" type="button">แสดงผล</button>
+          </div>
+          <div class="attendance-report-stats">
+            <div><span>นักเรียนทั้งหมด</span><strong id="attendance-report-students">0</strong></div>
+            <div><span>มาปกติ (วัน-นักเรียน)</span><strong id="attendance-report-normal">0</strong></div>
+            <div><span>ขาด (วัน-นักเรียน)</span><strong id="attendance-report-absent">0</strong></div>
+            <div><span>มาสาย (วัน-นักเรียน)</span><strong id="attendance-report-late">0</strong></div>
+          </div>
+          <div class="forecast-risk-stats" aria-label="จำนวนนักเรียนกลุ่มเสี่ยง">
+            <div><span>เสี่ยงเข้าแถว</span><strong id="forecast-risk-attendance">0</strong></div>
+            <div><span>เสี่ยงองค์การฯ</span><strong id="forecast-risk-organization">0</strong></div>
+            <div><span>เสี่ยงชมรม</span><strong id="forecast-risk-vocational">0</strong></div>
+            <div><span>เสี่ยงผลรวม</span><strong id="forecast-risk-overall">0</strong></div>
+          </div>
+          <p class="hint">จำนวนกลุ่มเสี่ยงคำนวณตามสาขา ระดับ และห้องที่เลือก; รวมผู้ที่มีแนวโน้มไม่ผ่าน/เกือบผ่าน หรือข้อมูลวันจัดกิจกรรมยังไม่ครบ</p>
+          <p id="attendance-report-note" class="hint"></p>
+          <div class="table-wrap">
+            <table class="attendance-report-table"><thead><tr>
+              <th>รหัสนักเรียน</th><th>ชื่อ-นามสกุล</th><th>สาขา</th><th>ระดับ</th><th>ห้อง</th>
+              <th>มาปกติ (วัน)</th><th>มาสาย (วัน)</th><th>ขาด (วัน)</th>
+              <th>พยากรณ์เข้าแถว</th><th>พยากรณ์องค์การฯ</th><th>พยากรณ์ชมรม</th><th>ผลรวมคาดการณ์</th>
+            </tr></thead><tbody id="attendance-report-table"></tbody></table>
+          </div>
+        </article>
         <div class="section-heading page-section-heading">
           <div><p class="eyebrow">ACTIVITY SUMMARY</p><h2>สรุปผลการประเมินกิจกรรม</h2></div>
           <div class="report-actions">
@@ -222,6 +318,7 @@
             <th>ลำดับ</th><th>รหัสนักเรียน</th><th>เลขที่</th><th>ชื่อ-นามสกุล</th><th>สาขา</th><th>ชั้นปี</th><th>ห้อง</th>
             <th>เข้าแถว (%)</th><th>ผลเข้าแถว</th><th>องค์การ/กิจกรรมโรงเรียน (%)</th><th>ผลองค์การฯ</th>
             <th>ชมรมวิชาชีพ (%)</th><th>ผลชมรม</th><th>ผลรวม</th>
+            <th>พยากรณ์เข้าแถว</th><th>พยากรณ์องค์การฯ</th><th>พยากรณ์ชมรม</th><th>ผลรวมคาดการณ์</th>
           </tr></thead><tbody id="reports-table"></tbody></table></div>
         </div>
       </section>
@@ -267,10 +364,12 @@
             <p class="eyebrow">ACTIVITY CATALOG</p><h3>กิจกรรมและชั่วโมง</h3>
             <form id="activity-form" class="compact-form activity-form">
               <label>ชื่อกิจกรรม<input name="name" maxlength="160" required></label>
+              <label>วันจัดกิจกรรม<input name="activity_date" type="date"></label>
               <label>ชั่วโมง<input name="hours" type="number" min="0" max="1000" step="0.5" value="1" required></label>
               <label>หมวดกิจกรรม<select name="category" required><option value="" selected disabled>เลือกหมวด</option><option value="organization">องค์การ/กิจกรรมโรงเรียน</option><option value="vocational">ชมรมวิชาชีพ</option></select></label>
               <button class="button button-primary" type="submit">เพิ่มกิจกรรม</button>
             </form>
+            <p class="hint">ยังไม่ทราบวันจัดสามารถเว้นไว้และกรอกภายหลังได้; ระหว่างนี้พยากรณ์ของหมวดที่เกี่ยวข้องจะแสดงว่าข้อมูลวันจัดยังไม่ครบ</p>
             <div id="activity-list" class="manage-list"></div>
           </article>
         </div>
