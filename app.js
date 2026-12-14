@@ -491,7 +491,7 @@
     });
   }
 
-  function renderAttendanceTrend() {
+  function renderAttendanceTrend(onlyPanel = null) {
     const report = state.attendanceTrend;
     if (!report) return;
     const totals = report.days.reduce((result, day) => ({
@@ -499,7 +499,8 @@
       late: result.late + day.late,
       absent: result.absent + day.absent
     }), { normal: 0, late: 0, absent: 0 });
-    $$("[data-attendance-trend]").forEach((panel) => {
+    const panels = onlyPanel ? [onlyPanel] : $$("[data-attendance-trend]");
+    panels.forEach((panel) => {
       panel.querySelector('[data-trend-total="days"]').textContent = report.days.length;
       panel.querySelector('[data-trend-total="normal"]').textContent = totals.normal;
       panel.querySelector('[data-trend-total="late"]').textContent = totals.late;
@@ -515,16 +516,15 @@
       }
 
       const isKioskChart = panel.classList.contains("kiosk-attendance-trend");
+      if (!isKioskChart && !plot.clientWidth) return;
       const width = isKioskChart
         ? Math.max(260, Math.round(plot.clientWidth || window.innerWidth * 0.4) - 2)
-        : Math.max(680, report.days.length * 44 + 58);
-      const height = isKioskChart
-        ? Math.max(96, plot.clientHeight - 1)
-        : 250;
+        : Math.max(plot.clientWidth, report.days.length * 6 + 70);
+      const height = isKioskChart ? Math.max(96, plot.clientHeight - 1) : plot.clientHeight;
       const left = 42;
-      const right = isKioskChart ? 26 : 14;
-      const top = isKioskChart ? 9 : 16;
-      const bottom = isKioskChart ? 24 : 36;
+      const right = isKioskChart ? 26 : 28;
+      const top = 9;
+      const bottom = 24;
       const plotWidth = width - left - right;
       const plotHeight = height - top - bottom;
       const baseline = top + plotHeight;
@@ -540,8 +540,8 @@
         grid.push(`<line class="attendance-trend-gridline" x1="${left}" y1="${y}" x2="${width - right}" y2="${y}"></line><text class="attendance-trend-axis-label" x="${left - 8}" y="${y + 3}" text-anchor="end">${value}</text>`);
       }
       const slotWidth = plotWidth / report.days.length;
-      const barWidth = Math.min(isKioskChart ? 28 : 24, slotWidth * 0.72);
-      const labelEvery = Math.max(1, Math.ceil((isKioskChart ? 62 : 44) / slotWidth));
+      const barWidth = Math.min(isKioskChart ? 28 : 56, slotWidth * 0.72);
+      const labelEvery = Math.max(1, Math.ceil(62 / slotWidth));
       const bars = report.days.map((day, index) => {
         const x = left + slotWidth * index + (slotWidth - barWidth) / 2;
         let y = baseline;
@@ -1952,12 +1952,17 @@
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) checkConnection();
     });
-    window.addEventListener("resize", renderAttendanceTrend);
+    window.addEventListener("resize", () => renderAttendanceTrend());
     if (window.ResizeObserver) {
       const observer = new ResizeObserver(() => {
         if (document.body.classList.contains("kiosk-mode")) renderAttendanceTrend();
       });
       observer.observe($(".kiosk-attendance-trend [data-trend-plot]"));
+      const adminTrend = $("#scan-view [data-attendance-trend]");
+      const adminPlot = adminTrend.querySelector("[data-trend-plot]");
+      new ResizeObserver(() => {
+        if (adminPlot.clientWidth) renderAttendanceTrend(adminTrend);
+      }).observe(adminPlot);
     }
     $$(".mode-card").forEach((button) => button.addEventListener("click", () => selectMode(button.dataset.mode)));
     $("#back-to-entry").addEventListener("click", () => {

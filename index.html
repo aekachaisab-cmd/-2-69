@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#155c9a">
   <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
-  <link rel="stylesheet" href="styles.css?v=25">
+  <link rel="stylesheet" href="styles.css?v=27">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script defer src="app.js?v=28"></script>
+  <script defer src="app.js?v=29"></script>
 </head>
 <body>
   <header class="topbar">
@@ -271,51 +271,6 @@
           <article class="stat-card"><span>ขาดวันนี้</span><strong id="stat-absent">—</strong><small id="stat-absence-note">สรุปหลังสิ้นวัน</small></article>
           <article class="stat-card"><span>มาสายวันนี้</span><strong id="stat-late">—</strong><small>นับรายคน ไม่ซ้ำ</small></article>
         </div>
-        <article class="panel attendance-month-panel">
-          <div class="section-heading"><div><p class="eyebrow">MONTHLY ATTENDANCE</p><h2>สรุปการเข้าแถวรายเดือน</h2></div><label>เลือกเดือน<input id="dashboard-month" type="month"></label></div>
-          <div class="attendance-month-visual" id="month-attendance-chart">
-            <figure class="attendance-donut">
-              <svg viewBox="0 0 180 180" role="img" aria-label="สัดส่วนการมาเรียนรายเดือน">
-                <circle class="attendance-donut-track" cx="90" cy="90" r="64"></circle>
-                <g class="attendance-donut-segments" transform="rotate(-90 90 90)">
-                  <circle class="attendance-donut-segment normal" data-status="normal" cx="90" cy="90" r="64"></circle>
-                  <circle class="attendance-donut-segment late" data-status="late" cx="90" cy="90" r="64"></circle>
-                  <circle class="attendance-donut-segment absent" data-status="absent" cx="90" cy="90" r="64"></circle>
-                </g>
-                <text class="attendance-donut-total" data-total x="90" y="86">0</text>
-                <text class="attendance-donut-caption" x="90" y="108">วัน-นักเรียน</text>
-              </svg>
-            </figure>
-            <div class="attendance-month-legend" aria-label="รายละเอียดการมาเรียน">
-              <div><span class="attendance-legend-dot normal"></span><span>มาปกติ</span><strong><span id="month-normal">0</span><small data-percent="normal">0%</small></strong></div>
-              <div><span class="attendance-legend-dot late"></span><span>มาสาย</span><strong><span id="month-late">0</span><small data-percent="late">0%</small></strong></div>
-              <div><span class="attendance-legend-dot absent"></span><span>ขาด</span><strong><span id="month-absent">0</span><small data-percent="absent">0%</small></strong></div>
-            </div>
-            <div class="attendance-student-count"><span>นักเรียนทั้งหมด</span><strong id="month-students">0</strong></div>
-          </div>
-          <p class="hint">ยอดรายเดือนนับเป็นจำนวนวัน-นักเรียน; วันขาดสรุปถึงวันทำการก่อนหน้าเพื่อไม่ตัดสินว่าวันนี้ขาดก่อนสิ้นวัน</p>
-        </article>
-        <article class="panel attendance-trend-panel" data-attendance-trend>
-          <div class="section-heading">
-            <div><p class="eyebrow">DAILY ATTENDANCE TREND</p><h2>สถิติรายวันตามช่วงวันที่</h2></div>
-          </div>
-          <div class="attendance-trend-filters">
-            <label>ตั้งแต่วันที่<input class="attendance-trend-from" type="date"></label>
-            <label>ถึงวันที่<input class="attendance-trend-to" type="date"></label>
-            <button class="button button-primary" data-trend-refresh type="button">แสดงผล</button>
-          </div>
-          <div class="attendance-trend-stats">
-            <div><span>วันทำการ</span><strong data-trend-total="days">0</strong></div>
-            <div><span>มาปกติ (วัน-นักเรียน)</span><strong data-trend-total="normal">0</strong></div>
-            <div><span>มาสาย (วัน-นักเรียน)</span><strong data-trend-total="late">0</strong></div>
-            <div><span>ขาด (วัน-นักเรียน)</span><strong data-trend-total="absent">0</strong></div>
-          </div>
-          <div class="attendance-trend-legend" aria-label="คำอธิบายกราฟ">
-            <span><i class="normal"></i>มาปกติ</span><span><i class="late"></i>มาสาย</span><span><i class="absent"></i>ขาด</span>
-          </div>
-          <div class="attendance-trend-plot" data-trend-plot></div>
-          <p class="hint" data-trend-note>แสดงเฉพาะวันทำการในช่วงภาคเรียน; วันขาดนับถึงวันก่อนหน้า</p>
-        </article>
         <div class="scan-layout">
           <article class="panel scan-panel">
             <div class="section-heading"><div><p class="eyebrow">QUICK CHECK-IN</p><h2>สแกนบัตรนักเรียน</h2></div><span class="live-dot">พร้อมใช้งาน</span></div>
@@ -332,15 +287,62 @@
           </article>
           <article class="panel">
             <div class="section-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>รายการล่าสุด</h2></div><button class="text-button" data-go="history-view" type="button">ดูทั้งหมด →</button></div>
-            <div id="recent-scans" class="recent-list"><p class="muted">ยังไม่มีรายการ</p></div>
+            <div id="recent-scans" class="recent-list" tabindex="0" aria-label="รายการสแกนล่าสุด"><p class="muted">ยังไม่มีรายการ</p></div>
+          </article>
+        </div>
+        <div class="scan-charts">
+          <article class="panel attendance-month-panel">
+            <div class="section-heading"><div><p class="eyebrow">MONTHLY ATTENDANCE</p><h2>สรุปการเข้าแถวรายเดือน</h2></div><label>เลือกเดือน<input id="dashboard-month" type="month"></label></div>
+            <div class="attendance-month-visual" id="month-attendance-chart">
+              <figure class="attendance-donut">
+                <svg viewBox="0 0 180 180" role="img" aria-label="สัดส่วนการมาเรียนรายเดือน">
+                  <circle class="attendance-donut-track" cx="90" cy="90" r="64"></circle>
+                  <g class="attendance-donut-segments" transform="rotate(-90 90 90)">
+                    <circle class="attendance-donut-segment normal" data-status="normal" cx="90" cy="90" r="64"></circle>
+                    <circle class="attendance-donut-segment late" data-status="late" cx="90" cy="90" r="64"></circle>
+                    <circle class="attendance-donut-segment absent" data-status="absent" cx="90" cy="90" r="64"></circle>
+                  </g>
+                  <text class="attendance-donut-total" data-total x="90" y="86">0</text>
+                  <text class="attendance-donut-caption" x="90" y="108">วัน-นักเรียน</text>
+                </svg>
+              </figure>
+              <div class="attendance-month-legend" aria-label="รายละเอียดการมาเรียน">
+                <div><span class="attendance-legend-dot normal"></span><span>มาปกติ</span><strong><span id="month-normal">0</span><small data-percent="normal">0%</small></strong></div>
+                <div><span class="attendance-legend-dot late"></span><span>มาสาย</span><strong><span id="month-late">0</span><small data-percent="late">0%</small></strong></div>
+                <div><span class="attendance-legend-dot absent"></span><span>ขาด</span><strong><span id="month-absent">0</span><small data-percent="absent">0%</small></strong></div>
+              </div>
+              <div class="attendance-student-count"><span>นักเรียนทั้งหมด</span><strong id="month-students">0</strong></div>
+            </div>
+            <p class="hint">ยอดรายเดือนนับเป็นจำนวนวัน-นักเรียน; วันขาดสรุปถึงวันทำการก่อนหน้าเพื่อไม่ตัดสินว่าวันนี้ขาดก่อนสิ้นวัน</p>
+          </article>
+          <article class="panel attendance-trend-panel" data-attendance-trend>
+            <div class="section-heading">
+              <div><p class="eyebrow">DAILY ATTENDANCE TREND</p><h2>สถิติรายวันตามช่วงวันที่</h2></div>
+            </div>
+            <div class="attendance-trend-filters">
+              <label>ตั้งแต่วันที่<input class="attendance-trend-from" type="date"></label>
+              <label>ถึงวันที่<input class="attendance-trend-to" type="date"></label>
+              <button class="button button-primary" data-trend-refresh type="button">แสดงผล</button>
+            </div>
+            <div class="attendance-trend-stats">
+              <div><span>วันทำการ</span><strong data-trend-total="days">0</strong></div>
+              <div><span>มาปกติ (วัน-นักเรียน)</span><strong data-trend-total="normal">0</strong></div>
+              <div><span>มาสาย (วัน-นักเรียน)</span><strong data-trend-total="late">0</strong></div>
+              <div><span>ขาด (วัน-นักเรียน)</span><strong data-trend-total="absent">0</strong></div>
+            </div>
+            <div class="attendance-trend-legend" aria-label="คำอธิบายกราฟ">
+              <span><i class="normal"></i>มาปกติ</span><span><i class="late"></i>มาสาย</span><span><i class="absent"></i>ขาด</span>
+            </div>
+            <div class="attendance-trend-plot" data-trend-plot></div>
+            <p class="hint" data-trend-note>แสดงเฉพาะวันทำการในช่วงภาคเรียน; วันขาดนับถึงวันก่อนหน้า</p>
           </article>
         </div>
       </section>
 
-      <section id="students-view" class="app-section hidden">
+      <section id="students-view" class="app-section admin-detail hidden">
         <div class="section-heading page-section-heading"><div><p class="eyebrow">STUDENT ROSTER</p><h2>จัดการรายชื่อนักเรียน</h2></div></div>
         <div class="panel">
-          <form id="student-form" class="form-grid">
+          <form id="student-form" aria-label="เพิ่มนักเรียน" class="form-grid">
             <label>รหัสนักเรียน<input name="student_id" required maxlength="40"></label>
             <label>ชื่อ-นามสกุล<input name="full_name" required maxlength="160"></label>
             <label>สาขา<input name="branch" maxlength="120"></label>
@@ -351,12 +353,12 @@
             <label>รหัสบัตร RFID<input name="card_uid" required maxlength="120"></label>
             <button class="button button-primary align-end" type="submit">เพิ่มนักเรียน</button>
           </form>
-          <div class="toolbar"><input id="student-search" type="search" placeholder="ค้นหารหัส ชื่อ ชั้น หรือบัตร"><label class="file-button">นำเข้ารายชื่อ CSV<input id="student-csv" type="file" accept=".csv,text/csv"></label><button id="student-export" class="button button-secondary" type="button">ส่งออกรายชื่อ</button></div>
-          <div class="table-wrap"><table><thead><tr><th>รหัส</th><th>ชื่อ-นามสกุล</th><th>สาขา</th><th>ระดับ</th><th>ห้อง</th><th>เลขที่</th><th>ชั้น/กลุ่ม</th><th>บัตร RFID</th><th>สถานะ</th><th></th></tr></thead><tbody id="students-table"></tbody></table></div>
+          <div class="toolbar"><input aria-label="ค้นหารายชื่อนักเรียน" id="student-search" type="search" placeholder="ค้นหารหัส ชื่อ ชั้น หรือบัตร"><label class="file-button">นำเข้ารายชื่อ CSV<input id="student-csv" type="file" accept=".csv,text/csv"></label><button id="student-export" class="button button-secondary" type="button">ส่งออกรายชื่อ</button></div>
+          <div class="table-wrap"><table><thead><tr><th>รหัส</th><th>ชื่อ-นามสกุล</th><th>สาขา</th><th>ระดับ</th><th>ห้อง</th><th>เลขที่</th><th>ชั้น/กลุ่ม</th><th>บัตร RFID</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody id="students-table"></tbody></table></div>
         </div>
       </section>
 
-      <section id="reports-view" class="app-section hidden">
+      <section id="reports-view" class="app-section admin-detail hidden">
         <article id="daily-attendance-panel" class="panel daily-attendance-panel">
           <div class="section-heading">
             <div><p class="eyebrow">DAILY ATTENDANCE</p><h2>สรุปการมาเรียนรายวัน</h2></div>
@@ -456,16 +458,16 @@
         </div>
       </section>
 
-      <section id="history-view" class="app-section hidden">
+      <section id="history-view" class="app-section admin-detail hidden">
         <div class="section-heading page-section-heading"><div><p class="eyebrow">SCAN LOG</p><h2>ประวัติการสแกน</h2></div><button id="history-export" class="button button-secondary" type="button">ส่งออกประวัติ CSV</button></div>
         <div class="panel">
-          <div class="toolbar history-filters"><label>ตั้งแต่<input id="history-from" type="date"></label><label>ถึง<input id="history-to" type="date"></label><input id="history-search" type="search" placeholder="ค้นหานักเรียน"><button id="history-filter" class="button button-primary" type="button">ค้นหา</button></div>
+          <div class="toolbar history-filters"><label>ตั้งแต่<input id="history-from" type="date"></label><label>ถึง<input id="history-to" type="date"></label><input aria-label="ค้นหานักเรียนในประวัติ" id="history-search" type="search" placeholder="ค้นหานักเรียน"><button id="history-filter" class="button button-primary" type="button">ค้นหา</button></div>
           <div class="table-wrap"><table><thead><tr><th>วันและเวลา</th><th>รหัส</th><th>ชื่อ-นามสกุล</th><th>ชั้น</th><th>ประเภท</th><th>กิจกรรม</th><th>สถานะ</th></tr></thead><tbody id="history-table"></tbody></table></div>
           <div class="pagination"><button id="history-previous" class="button button-secondary" type="button">← ก่อนหน้า</button><span id="history-page-label" class="muted"></span><button id="history-next" class="button button-secondary" type="button">ถัดไป →</button></div>
         </div>
       </section>
 
-      <section id="settings-view" class="app-section hidden">
+      <section id="settings-view" class="app-section admin-detail hidden">
         <div class="section-heading page-section-heading"><div><p class="eyebrow">POLICY & CALENDAR</p><h2>ตั้งค่าเกณฑ์และวันหยุด</h2></div></div>
         <div class="settings-grid">
           <article class="panel">
