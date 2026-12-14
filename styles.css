@@ -1031,3 +1031,23 @@ body.kiosk-mode .attendance-trend-plot g:hover>.attendance-trend-bar{opacity:.72
   body.kiosk-mode .kiosk-dashboard-card-heading{flex-wrap:wrap}
   body.kiosk-mode .kiosk-panel .input-action input{font-size:15px}
 }
+
+/* RFID feedback remains independent of the chosen palette. */
+.kiosk-panel[data-signal="success"]{--lamp:#22d879;--signal-text:var(--status-normal)}
+.kiosk-panel[data-signal="warning"]{--lamp:#ffca16;--signal-text:var(--status-late)}
+.kiosk-panel[data-signal="error"]{--lamp:#ff4854;--signal-text:var(--status-danger)}
+body.kiosk-mode .kiosk-view .kiosk-panel[data-signal]:not([data-signal=""]){
+  border-color:var(--lamp);
+  background:linear-gradient(140deg,color-mix(in srgb,var(--lamp) 14%,var(--surface)),var(--surface) 78%);
+  box-shadow:0 0 18px color-mix(in srgb,var(--lamp) 44%,transparent);
+}
+.kiosk-panel[data-signal]:not([data-signal=""]) #kiosk-scan-title{color:var(--signal-text)}
+body.kiosk-mode .kiosk-panel[data-signal]:not([data-signal=""]) .kiosk-wave{
+  background:var(--lamp);color:#131b26;font:700 32px/1 "Segoe UI Symbol",sans-serif;
+  box-shadow:0 0 0 5px color-mix(in srgb,var(--lamp) 24%,transparent),0 0 21px var(--lamp);
+  animation:none;
+}
+.kiosk-panel[data-signal]:not([data-signal=""]) .kiosk-wave::before{display:none}
+.kiosk-panel[data-signal]:not([data-signal=""]) #kiosk-card-input{
+  border-color:var(--lamp);box-shadow:0 0 12px color-mix(in srgb,var(--lamp) 48%,transparent);
+}

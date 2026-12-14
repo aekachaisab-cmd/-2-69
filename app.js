@@ -162,8 +162,15 @@
     });
   }
 
-  function setScanResult(message, kind, selector) {
+  function setScanResult(message, kind, selector, statusLabel) {
     const result = $(selector || "#scan-result");
+    if (result.id === "kiosk-scan-result") {
+      const signal = statusLabel ? kind : kind ? "error" : "";
+      $(".kiosk-panel").dataset.signal = signal;
+      $("#kiosk-scan-title").textContent = statusLabel || (signal ? "ผิดปกติ" : "แตะบัตรนักเรียน");
+      $(".kiosk-wave").textContent = { success: "✓", warning: "◷", error: "!" }[signal] || "";
+      kind = signal;
+    }
     result.textContent = message;
     result.className = `scan-result${kind ? ` ${kind}` : ""}`;
   }
@@ -706,7 +713,7 @@
       $("#kiosk-attendance-percent").textContent = "—";
       $("#kiosk-record-time").textContent = "—";
       $("#kiosk-record-type").textContent = "";
-      $("#kiosk-scan-instruction").textContent = "แตะบัตรได้เลย ระบบจะบันทึกอัตโนมัติ (รหัสตัวเลข 7–10 หลัก) และล้างข้อมูลส่วนตัวใน 2 วินาที";
+      $("#kiosk-scan-instruction").textContent = "แตะบัตรได้เลย ระบบจะบันทึกอัตโนมัติ";
       return;
     }
     const metrics = studentMetrics(student);
@@ -1552,8 +1559,12 @@
         ? (status === "early" ? "ออกก่อนเวลา" : "ออกตามเวลา")
         : (status === "normal" ? "มาปกติ" : "มาสาย");
       setScanResult(`${student.full_name} · ${scanType === "departure" ? "บันทึกเวลาออกแล้ว" : "บันทึกเวลาเข้าแล้ว"} · ${statusMessage}`,
-        status === "normal" ? "success" : "warning", resultSelector);
-      await loadData();
+        status === "normal" ? "success" : "warning", resultSelector, statusMessage);
+      try {
+        await loadData();
+      } catch (refreshError) {
+        showToast("บันทึกแล้ว แต่โหลดสถิติไม่สำเร็จ", true);
+      }
     } catch (error) {
       setScanResult(`บันทึกไม่สำเร็จ: ${error.message || "เกิดข้อผิดพลาด"}`, "error", resultSelector);
     } finally {

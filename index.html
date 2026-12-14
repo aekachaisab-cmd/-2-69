@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#155c9a">
   <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
-  <link rel="stylesheet" href="styles.css?v=20">
+  <link rel="stylesheet" href="styles.css?v=21">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script defer src="app.js?v=24"></script>
+  <script defer src="app.js?v=25"></script>
 </head>
 <body>
   <header class="topbar">
@@ -151,7 +151,7 @@
             </div>
             <div class="kiosk-scan-heading">
               <span class="kiosk-wave" aria-hidden="true"></span>
-              <div><h2>แตะบัตรนักเรียน</h2><p id="kiosk-scan-instruction" class="kiosk-help">แตะครั้งแรกเพื่อลงเวลาเข้า แตะเพื่อบันทึกเวลาออกได้ตั้งแต่ 13:00 น. ระบบจะล้างข้อมูลส่วนตัวใน 2 วินาที</p></div>
+              <div><h2 id="kiosk-scan-title">แตะบัตรนักเรียน</h2><p id="kiosk-scan-instruction" class="kiosk-help">แตะบัตรได้เลย ระบบจะบันทึกอัตโนมัติ</p></div>
             </div>
             <form id="kiosk-scan-form" class="scan-form" data-mode="scanner">
               <label class="sr-only" for="kiosk-card-input">รหัสบัตร RFID</label>
