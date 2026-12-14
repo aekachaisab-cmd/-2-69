@@ -461,16 +461,52 @@
     };
   }
 
+  function categoryEvaluation(numerator, denominator) {
+    if (!denominator) return { percent: null, status: "unconfigured", label: "ยังไม่กำหนด" };
+    const percent = Math.min(100, numerator * 100 / denominator);
+    if (percent >= 60) return { percent, status: "pass", label: "ผ่านแล้วครับ" };
+    if (percent >= 50) return { percent, status: "near", label: "ใกล้ผ่านแล้ว" };
+    return { percent, status: "fail", label: "ยังไม่ผ่าน" };
+  }
+
+  function reportRows() {
+    const query = ($("#report-search")?.value || "").trim().toLocaleLowerCase();
+    const filter = $(".report-filter-button.active")?.dataset.reportFilter || "all";
+    const denominator = expectedDays();
+    const categoryHours = state.activities.reduce((totals, activity) => {
+      if (activity.category === "organization" || activity.category === "vocational") {
+        totals[activity.category] += Number(activity.hours || 0);
+      }
+      return totals;
+    }, { organization: 0, vocational: 0 });
+    return state.students.filter((student) => student.active &&
+      [student.student_id, student.student_number, student.full_name, student.branch, student.level, student.room, student.class_name]
+        .some((value) => String(value || "").toLocaleLowerCase().includes(query)))
+      .map((student) => {
+        const summary = state.metrics.get(student.student_id) || {};
+        const attendance = categoryEvaluation(Number(summary.lineup_normal_days || 0), denominator);
+        const organization = categoryEvaluation(Number(summary.organization_hours || 0), categoryHours.organization);
+        const vocational = categoryEvaluation(Number(summary.vocational_hours || 0), categoryHours.vocational);
+        const passed = [attendance, organization, vocational].every((result) => result.status === "pass");
+        return { student, attendance, organization, vocational, passed };
+      })
+      .filter((row) => filter === "all" || (filter === "pass" ? row.passed : !row.passed));
+  }
+
+  function reportResultCell(result) {
+    const percent = result.percent === null ? "—" : `${result.percent.toFixed(1)}%`;
+    return `<td>${percent}</td><td><span class="badge ${result.status}">${result.label}</span></td>`;
+  }
+
   function renderReports() {
     if (!state.settings) return;
-    const query = ($("#report-search")?.value || "").trim().toLocaleLowerCase();
-    const students = state.students.filter((student) => student.active && [student.student_id, student.student_number, student.full_name, student.branch, student.level, student.room, student.class_name]
-      .some((value) => String(value || "").toLocaleLowerCase().includes(query)));
-    $("#report-policy").textContent = `ร้อยละคิดจากวันที่สแกนปกติ ÷ วันทำการ ${expectedDays()} วัน · วันขาดนับถึงวันทำการก่อนหน้าและไม่นับวันหยุด · ปกติเมื่อสแกนไม่เกิน ${state.settings.cutoff_time.slice(0, 5)} น.`;
-    $("#reports-table").innerHTML = students.length ? students.map((student) => {
-      const metrics = studentMetrics(student);
-      return `<tr><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.class_name)}</td><td>${metrics.days}</td><td>${metrics.absent}</td><td>${metrics.normal}</td><td>${metrics.late}</td><td>${metrics.percent.toFixed(1)}%</td><td>${metrics.activities} (${metrics.hours.toFixed(1)} ชม.)</td><td><span class="badge ${metrics.passed ? "pass" : "fail"}">${metrics.passed ? "ผ่าน" : "ไม่ผ่าน"}</span></td></tr>`;
-    }).join("") : '<tr><td colspan="10">ไม่พบรายชื่อนักเรียนที่เปิดใช้งาน</td></tr>';
+    $("#report-policy").textContent =
+      `เข้าแถวคิดจากวันสแกนปกติ ÷ วันทำการ ${expectedDays()} วัน; หมวดกิจกรรมคิดจากชั่วโมงที่เข้าร่วม ÷ ชั่วโมงรวมที่กำหนดในหมวด · ผ่าน ≥60%, ใกล้ผ่าน 50–<60%, ไม่ผ่าน <50% · ผลรวมผ่านเมื่อผ่านครบ 3 หมวด · กิจกรรมเก่าที่ยังไม่จัดหมวดให้กำหนดในหน้า ตั้งค่า · เวลาปกติไม่เกิน ${state.settings.cutoff_time.slice(0, 5)} น.`;
+    const rows = reportRows();
+    $("#reports-table").innerHTML = rows.length ? rows.map((row, index) => {
+      const { student } = row;
+      return `<tr><td>${index + 1}</td><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.student_number || "—")}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.branch || "—")}</td><td>${escapeHtml(student.level || "—")}</td><td>${escapeHtml(student.room || "—")}</td>${reportResultCell(row.attendance)}${reportResultCell(row.organization)}${reportResultCell(row.vocational)}<td><span class="badge ${row.passed ? "pass" : "fail"}">${row.passed ? "ผ่าน" : "ไม่ผ่าน"}</span></td></tr>`;
+    }).join("") : '<tr><td colspan="14">ไม่พบรายชื่อนักเรียนตามตัวกรอง</td></tr>';
   }
 
   function historyQuery(from, to, search, offset, limit) {
@@ -541,7 +577,7 @@
 
   function renderActivities() {
     $("#activity-list").innerHTML = state.activities.length ? state.activities.map((activity) =>
-      `<div class="manage-item"><span>${escapeHtml(activity.name)}<small>${Number(activity.hours).toFixed(1)} ชั่วโมง</small></span><button class="row-action activity-delete" data-id="${escapeHtml(activity.id)}" type="button">ลบ</button></div>`
+      `<div class="manage-item activity-manage-item"><span>${escapeHtml(activity.name)}<small>${Number(activity.hours).toFixed(1)} ชั่วโมง</small></span><label class="activity-category-control"><span class="sr-only">หมวดกิจกรรม ${escapeHtml(activity.name)}</span><select class="activity-category-select" data-id="${escapeHtml(activity.id)}"><option value="unassigned"${activity.category === "unassigned" ? " selected" : ""}>ยังไม่จัดหมวด</option><option value="organization"${activity.category === "organization" ? " selected" : ""}>องค์การ/กิจกรรมโรงเรียน</option><option value="vocational"${activity.category === "vocational" ? " selected" : ""}>ชมรมวิชาชีพ</option></select></label><button class="row-action activity-delete" data-id="${escapeHtml(activity.id)}" type="button">ลบ</button></div>`
     ).join("") : '<p class="muted">ยังไม่มีกิจกรรม</p>';
   }
 
@@ -865,7 +901,9 @@
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget).entries());
     try {
-      requireSuccess(await db.from("activities").insert({ name: data.name.trim(), hours: Number(data.hours) }));
+      requireSuccess(await db.from("activities").insert({
+        name: data.name.trim(), hours: Number(data.hours), category: data.category
+      }));
       event.currentTarget.reset();
       await loadData();
       showToast("เพิ่มกิจกรรมแล้ว");
@@ -881,13 +919,46 @@
   }
 
   function exportReports() {
-    const headers = ["student_id", "full_name", "class_name", "attendance_days", "absent_days", "normal_days", "late_days", "attendance_percent", "activities", "hours", "result"];
-    const rows = state.students.filter((student) => student.active).map((student) => {
-      const metrics = studentMetrics(student);
-      return [student.student_id, student.full_name, student.class_name, metrics.days, metrics.absent, metrics.normal, metrics.late,
-        metrics.percent.toFixed(1), metrics.activities, metrics.hours.toFixed(1), metrics.passed ? "ผ่าน" : "ไม่ผ่าน"];
-    });
-    downloadCsv("activity-report.csv", headers, rows);
+    if (!window.XLSX) {
+      showToast("โหลดเครื่องมือสร้าง Excel ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่", true);
+      return;
+    }
+    const rows = reportRows();
+    const sheetData = [
+      ["สรุปผลการประเมินกิจกรรม"],
+      [`ภาคเรียน ${dateLabel(state.settings.period_start)} ถึง ${dateLabel(state.settings.period_end)}`],
+      ["เกณฑ์: ผ่านตั้งแต่ 60%, ใกล้ผ่าน 50–ต่ำกว่า 60%, ไม่ผ่านต่ำกว่า 50%; เข้าแถวคิดจากวันสแกนปกติ/วันทำการ, กิจกรรมคิดจากชั่วโมงที่เข้าร่วม/ชั่วโมงรวมในหมวด; ผลรวมผ่านเมื่อผ่านครบทุกหมวด"],
+      ["ลำดับ", "รหัสนักเรียน", "เลขที่", "ชื่อ-นามสกุล", "สาขา", "ชั้นปี", "ห้อง",
+        "เข้าแถว (%)", "ผลเข้าแถว", "องค์การ/กิจกรรมโรงเรียน (%)", "ผลองค์การฯ",
+        "ชมรมวิชาชีพ (%)", "ผลชมรม", "ผลรวม"],
+      ...rows.map((row, index) => [
+        index + 1, row.student.student_id, row.student.student_number || "",
+        row.student.full_name, row.student.branch || "", row.student.level || "", row.student.room || "",
+        row.attendance.percent === null ? "" : row.attendance.percent / 100, row.attendance.label,
+        row.organization.percent === null ? "" : row.organization.percent / 100, row.organization.label,
+        row.vocational.percent === null ? "" : row.vocational.percent / 100, row.vocational.label,
+        row.passed ? "ผ่าน" : "ไม่ผ่าน"
+      ])
+    ];
+    const sheet = window.XLSX.utils.aoa_to_sheet(sheetData);
+    sheet["!cols"] = [
+      { wch: 7 }, { wch: 16 }, { wch: 8 }, { wch: 30 }, { wch: 22 }, { wch: 12 }, { wch: 10 },
+      { wch: 13 }, { wch: 18 }, { wch: 22 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 12 }
+    ];
+    sheet["!autofilter"] = { ref: `A4:N${sheetData.length}` };
+    for (let rowIndex = 4; rowIndex < sheetData.length; rowIndex += 1) {
+      [7, 9, 11].forEach((columnIndex) => {
+        const cell = sheet[window.XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex })];
+        if (cell && typeof cell.v === "number") cell.z = "0.0%";
+      });
+    }
+    const workbook = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(workbook, sheet, "สรุปผล");
+    try {
+      window.XLSX.writeFile(workbook, `activity-assessment-${todayKey(new Date())}.xlsx`);
+    } catch (error) {
+      showToast(`ส่งออก Excel ไม่สำเร็จ: ${error.message}`, true);
+    }
   }
 
   async function exportHistory() {
@@ -940,6 +1011,14 @@
     $("#activity-form").addEventListener("submit", handleActivitySubmit);
     $("#student-search").addEventListener("input", renderStudents);
     $("#report-search").addEventListener("input", renderReports);
+    $$(".report-filter-button").forEach((button) => button.addEventListener("click", () => {
+      $$(".report-filter-button").forEach((filterButton) => {
+        const active = filterButton === button;
+        filterButton.classList.toggle("active", active);
+        filterButton.setAttribute("aria-pressed", String(active));
+      });
+      renderReports();
+    }));
     $("#history-search").addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         state.historyPage = 0;
@@ -964,6 +1043,19 @@
     });
     $("#student-export").addEventListener("click", exportStudents);
     $("#report-export").addEventListener("click", exportReports);
+    $("#report-print").addEventListener("click", () => window.print());
+    $("#report-refresh").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await loadData();
+        showToast("อัปเดตข้อมูลรายงานแล้ว");
+      } catch (error) {
+        showToast(`อัปเดตข้อมูลไม่สำเร็จ: ${error.message}`, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
     $("#history-export").addEventListener("click", exportHistory);
     $$(".tab").forEach((tab) => tab.addEventListener("click", () => setActiveView(tab.dataset.view)));
     $$("[data-go]").forEach((button) => button.addEventListener("click", () => setActiveView(button.dataset.go)));
@@ -1010,6 +1102,22 @@
         showToast("ลบกิจกรรมแล้ว");
       } catch (error) {
         showToast(`ลบกิจกรรมไม่สำเร็จ: ${error.message}`, true);
+      }
+    });
+    $("#activity-list").addEventListener("change", async (event) => {
+      const select = event.target.closest(".activity-category-select");
+      if (!select) return;
+      const activity = state.activities.find((item) => item.id === select.dataset.id);
+      if (!activity || select.value === activity.category) return;
+      select.disabled = true;
+      try {
+        requireSuccess(await db.from("activities").update({ category: select.value }).eq("id", activity.id));
+        await loadData();
+        showToast(`กำหนดหมวด “${activity.name}” แล้ว`);
+      } catch (error) {
+        select.disabled = false;
+        select.value = activity.category || "unassigned";
+        showToast(`กำหนดหมวดกิจกรรมไม่สำเร็จ: ${error.message}`, true);
       }
     });
   }

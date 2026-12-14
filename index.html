@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#155c9a">
   <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="app.js?v=12"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="app.js?v=13"></script>
 </head>
 <body>
   <header class="topbar">
@@ -197,9 +198,31 @@
       </section>
 
       <section id="reports-view" class="app-section hidden">
-        <div class="section-heading page-section-heading"><div><p class="eyebrow">ACTIVITY SUMMARY</p><h2>สรุปผลการเข้าร่วมกิจกรรม</h2></div><button id="report-export" class="button button-secondary" type="button">ส่งออกรายงาน CSV</button></div>
-        <div class="panel report-filter"><label>ค้นหานักเรียน<input id="report-search" type="search" placeholder="ชื่อ รหัส หรือชั้น"></label><p id="report-policy" class="muted"></p></div>
-        <div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>รหัส</th><th>ชื่อ-นามสกุล</th><th>ชั้น</th><th>วันเข้าร่วม</th><th>วันขาด</th><th>ปกติ</th><th>สาย</th><th>ร้อยละปกติ</th><th>กิจกรรม</th><th>ผล</th></tr></thead><tbody id="reports-table"></tbody></table></div></div>
+        <div class="section-heading page-section-heading">
+          <div><p class="eyebrow">ACTIVITY SUMMARY</p><h2>สรุปผลการประเมินกิจกรรม</h2></div>
+          <div class="report-actions">
+            <button id="report-home" class="button button-secondary" data-go="scan-view" type="button">หน้าหลัก</button>
+            <button id="report-print" class="button button-secondary" type="button">พิมพ์ / PDF</button>
+            <button id="report-refresh" class="button button-secondary" type="button">อัปเดตข้อมูล</button>
+            <button id="report-export" class="button button-primary" type="button">ส่งออก Excel (.xlsx)</button>
+          </div>
+        </div>
+        <div class="panel report-filter">
+          <label>ค้นหานักเรียน<input id="report-search" type="search" placeholder="ชื่อ รหัส หรือชั้น"></label>
+          <div class="report-result-filters" role="group" aria-label="กรองผลการประเมิน">
+            <button class="report-filter-button active" data-report-filter="all" aria-pressed="true" type="button">ทั้งหมด</button>
+            <button class="report-filter-button" data-report-filter="pass" aria-pressed="false" type="button">ผ่าน</button>
+            <button class="report-filter-button" data-report-filter="fail" aria-pressed="false" type="button">ไม่ผ่าน</button>
+          </div>
+          <p id="report-policy" class="muted"></p>
+        </div>
+        <div class="panel table-panel">
+          <div class="table-wrap"><table class="report-table"><thead><tr>
+            <th>ลำดับ</th><th>รหัสนักเรียน</th><th>เลขที่</th><th>ชื่อ-นามสกุล</th><th>สาขา</th><th>ชั้นปี</th><th>ห้อง</th>
+            <th>เข้าแถว (%)</th><th>ผลเข้าแถว</th><th>องค์การ/กิจกรรมโรงเรียน (%)</th><th>ผลองค์การฯ</th>
+            <th>ชมรมวิชาชีพ (%)</th><th>ผลชมรม</th><th>ผลรวม</th>
+          </tr></thead><tbody id="reports-table"></tbody></table></div>
+        </div>
       </section>
 
       <section id="history-view" class="app-section hidden">
@@ -241,7 +264,12 @@
           </article>
           <article class="panel">
             <p class="eyebrow">ACTIVITY CATALOG</p><h3>กิจกรรมและชั่วโมง</h3>
-            <form id="activity-form" class="compact-form"><label>ชื่อกิจกรรม<input name="name" maxlength="160" required></label><label>ชั่วโมง<input name="hours" type="number" min="0" max="1000" step="0.5" value="1" required></label><button class="button button-primary" type="submit">เพิ่มกิจกรรม</button></form>
+            <form id="activity-form" class="compact-form activity-form">
+              <label>ชื่อกิจกรรม<input name="name" maxlength="160" required></label>
+              <label>ชั่วโมง<input name="hours" type="number" min="0" max="1000" step="0.5" value="1" required></label>
+              <label>หมวดกิจกรรม<select name="category" required><option value="" selected disabled>เลือกหมวด</option><option value="organization">องค์การ/กิจกรรมโรงเรียน</option><option value="vocational">ชมรมวิชาชีพ</option></select></label>
+              <button class="button button-primary" type="submit">เพิ่มกิจกรรม</button>
+            </form>
             <div id="activity-list" class="manage-list"></div>
           </article>
         </div>
