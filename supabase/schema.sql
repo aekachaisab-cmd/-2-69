@@ -22,8 +22,14 @@ create table if not exists public.activities (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   hours numeric(6,2) not null default 0 check (hours >= 0),
+  category text not null default 'unassigned',
   created_at timestamptz not null default now()
 );
+
+alter table public.activities add column if not exists category text not null default 'unassigned';
+alter table public.activities drop constraint if exists activities_category_check;
+alter table public.activities add constraint activities_category_check
+  check (category in ('unassigned', 'organization', 'vocational'));
 
 create table if not exists public.holidays (
   holiday_date date primary key,
@@ -110,12 +116,25 @@ attendance as (
   group by student_id
 ),
 activity_hours as (
-  select student_id, coalesce(sum(hours), 0)::numeric(8,2) as total_hours
+  select
+    student_id,
+    coalesce(sum(hours), 0)::numeric(8,2) as total_hours,
+    coalesce(sum(hours) filter (where category = 'organization'), 0)::numeric(8,2) as organization_hours,
+    coalesce(sum(hours) filter (where category = 'vocational'), 0)::numeric(8,2) as vocational_hours
   from (
-    select distinct ps.student_id, a.id, a.hours
+    select distinct ps.student_id, a.id, a.hours, a.category
     from period_scans ps
     join public.activities a on a.id = ps.activity_id
   ) attended_activities
+  group by student_id
+),
+lineup_attendance as (
+  select
+    student_id,
+    count(distinct scan_date)::integer as lineup_days,
+    count(distinct scan_date) filter (where status = 'normal')::integer as lineup_normal_days
+  from period_scans
+  where activity_id is null
   group by student_id
 )
 select
@@ -124,10 +143,15 @@ select
   coalesce(attendance.normal_days, 0)::integer as normal_days,
   coalesce(attendance.late_days, 0)::integer as late_days,
   coalesce(attendance.activity_count, 0)::integer as activity_count,
-  coalesce(activity_hours.total_hours, 0)::numeric(8,2) as total_hours
+  coalesce(activity_hours.total_hours, 0)::numeric(8,2) as total_hours,
+  coalesce(lineup_attendance.lineup_days, 0)::integer as lineup_days,
+  coalesce(lineup_attendance.lineup_normal_days, 0)::integer as lineup_normal_days,
+  coalesce(activity_hours.organization_hours, 0)::numeric(8,2) as organization_hours,
+  coalesce(activity_hours.vocational_hours, 0)::numeric(8,2) as vocational_hours
 from public.students st
 left join attendance on attendance.student_id = st.student_id
-left join activity_hours on activity_hours.student_id = st.student_id;
+left join activity_hours on activity_hours.student_id = st.student_id
+left join lineup_attendance on lineup_attendance.student_id = st.student_id;
 
 grant select on public.student_activity_metrics to authenticated;
 
