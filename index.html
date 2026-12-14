@@ -9,7 +9,7 @@
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script defer src="app.js?v=13"></script>
+  <script defer src="app.js?v=14"></script>
 </head>
 <body>
   <header class="topbar">
@@ -212,6 +212,7 @@
           <div class="report-result-filters" role="group" aria-label="กรองผลการประเมิน">
             <button class="report-filter-button active" data-report-filter="all" aria-pressed="true" type="button">ทั้งหมด</button>
             <button class="report-filter-button" data-report-filter="pass" aria-pressed="false" type="button">ผ่าน</button>
+            <button class="report-filter-button" data-report-filter="near" aria-pressed="false" type="button">เกือบผ่าน</button>
             <button class="report-filter-button" data-report-filter="fail" aria-pressed="false" type="button">ไม่ผ่าน</button>
           </div>
           <p id="report-policy" class="muted"></p>

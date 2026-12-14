@@ -469,6 +469,16 @@
     return { percent, status: "fail", label: "ยังไม่ผ่าน" };
   }
 
+  function overallEvaluation(results) {
+    if (results.some((result) => result.status === "fail" || result.status === "unconfigured")) {
+      return { status: "fail", label: "ไม่ผ่าน" };
+    }
+    if (results.every((result) => result.status === "pass")) {
+      return { status: "pass", label: "ผ่าน" };
+    }
+    return { status: "near", label: "เกือบผ่าน" };
+  }
+
   function reportRows() {
     const query = ($("#report-search")?.value || "").trim().toLocaleLowerCase();
     const filter = $(".report-filter-button.active")?.dataset.reportFilter || "all";
@@ -487,10 +497,10 @@
         const attendance = categoryEvaluation(Number(summary.lineup_normal_days || 0), denominator);
         const organization = categoryEvaluation(Number(summary.organization_hours || 0), categoryHours.organization);
         const vocational = categoryEvaluation(Number(summary.vocational_hours || 0), categoryHours.vocational);
-        const passed = [attendance, organization, vocational].every((result) => result.status === "pass");
-        return { student, attendance, organization, vocational, passed };
+        const overall = overallEvaluation([attendance, organization, vocational]);
+        return { student, attendance, organization, vocational, overall };
       })
-      .filter((row) => filter === "all" || (filter === "pass" ? row.passed : !row.passed));
+      .filter((row) => filter === "all" || row.overall.status === filter);
   }
 
   function reportResultCell(result) {
@@ -501,11 +511,11 @@
   function renderReports() {
     if (!state.settings) return;
     $("#report-policy").textContent =
-      `เข้าแถวคิดจากวันสแกนปกติ ÷ วันทำการ ${expectedDays()} วัน; หมวดกิจกรรมคิดจากชั่วโมงที่เข้าร่วม ÷ ชั่วโมงรวมที่กำหนดในหมวด · ผ่าน ≥60%, ใกล้ผ่าน 50–<60%, ไม่ผ่าน <50% · ผลรวมผ่านเมื่อผ่านครบ 3 หมวด · กิจกรรมเก่าที่ยังไม่จัดหมวดให้กำหนดในหน้า ตั้งค่า · เวลาปกติไม่เกิน ${state.settings.cutoff_time.slice(0, 5)} น.`;
+      `เข้าแถวคิดจากวันสแกนปกติ ÷ วันทำการ ${expectedDays()} วัน; หมวดกิจกรรมคิดจากชั่วโมงที่เข้าร่วม ÷ ชั่วโมงรวมที่กำหนดในหมวด · รายหมวด: ผ่าน ≥60%, เกือบผ่าน 50–<60%, ไม่ผ่าน <50% · ผลรวม: ผ่านเมื่อครบ 3 หมวด, เกือบผ่านเมื่อทุกหมวด ≥50% แต่ยังมีหมวด <60%, ไม่ผ่านเมื่อมีหมวด <50% หรือยังไม่กำหนด · กิจกรรมเก่าที่ยังไม่จัดหมวดให้กำหนดในหน้า ตั้งค่า · เวลาปกติไม่เกิน ${state.settings.cutoff_time.slice(0, 5)} น.`;
     const rows = reportRows();
     $("#reports-table").innerHTML = rows.length ? rows.map((row, index) => {
       const { student } = row;
-      return `<tr><td>${index + 1}</td><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.student_number || "—")}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.branch || "—")}</td><td>${escapeHtml(student.level || "—")}</td><td>${escapeHtml(student.room || "—")}</td>${reportResultCell(row.attendance)}${reportResultCell(row.organization)}${reportResultCell(row.vocational)}<td><span class="badge ${row.passed ? "pass" : "fail"}">${row.passed ? "ผ่าน" : "ไม่ผ่าน"}</span></td></tr>`;
+      return `<tr><td>${index + 1}</td><td>${escapeHtml(student.student_id)}</td><td>${escapeHtml(student.student_number || "—")}</td><td>${escapeHtml(student.full_name)}</td><td>${escapeHtml(student.branch || "—")}</td><td>${escapeHtml(student.level || "—")}</td><td>${escapeHtml(student.room || "—")}</td>${reportResultCell(row.attendance)}${reportResultCell(row.organization)}${reportResultCell(row.vocational)}<td><span class="badge ${row.overall.status}">${row.overall.label}</span></td></tr>`;
     }).join("") : '<tr><td colspan="14">ไม่พบรายชื่อนักเรียนตามตัวกรอง</td></tr>';
   }
 
@@ -927,7 +937,7 @@
     const sheetData = [
       ["สรุปผลการประเมินกิจกรรม"],
       [`ภาคเรียน ${dateLabel(state.settings.period_start)} ถึง ${dateLabel(state.settings.period_end)}`],
-      ["เกณฑ์: ผ่านตั้งแต่ 60%, ใกล้ผ่าน 50–ต่ำกว่า 60%, ไม่ผ่านต่ำกว่า 50%; เข้าแถวคิดจากวันสแกนปกติ/วันทำการ, กิจกรรมคิดจากชั่วโมงที่เข้าร่วม/ชั่วโมงรวมในหมวด; ผลรวมผ่านเมื่อผ่านครบทุกหมวด"],
+      ["เกณฑ์รายหมวด: ผ่านตั้งแต่ 60%, เกือบผ่าน 50–ต่ำกว่า 60%, ไม่ผ่านต่ำกว่า 50%; ผลรวมเกือบผ่านเมื่อทุกหมวดตั้งแต่ 50% แต่ยังมีหมวดต่ำกว่า 60%; เข้าแถวคิดจากวันสแกนปกติ/วันทำการ, กิจกรรมคิดจากชั่วโมงที่เข้าร่วม/ชั่วโมงรวมในหมวด"],
       ["ลำดับ", "รหัสนักเรียน", "เลขที่", "ชื่อ-นามสกุล", "สาขา", "ชั้นปี", "ห้อง",
         "เข้าแถว (%)", "ผลเข้าแถว", "องค์การ/กิจกรรมโรงเรียน (%)", "ผลองค์การฯ",
         "ชมรมวิชาชีพ (%)", "ผลชมรม", "ผลรวม"],
@@ -937,7 +947,7 @@
         row.attendance.percent === null ? "" : row.attendance.percent / 100, row.attendance.label,
         row.organization.percent === null ? "" : row.organization.percent / 100, row.organization.label,
         row.vocational.percent === null ? "" : row.vocational.percent / 100, row.vocational.label,
-        row.passed ? "ผ่าน" : "ไม่ผ่าน"
+        row.overall.label
       ])
     ];
     const sheet = window.XLSX.utils.aoa_to_sheet(sheetData);
