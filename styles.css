@@ -908,7 +908,16 @@ body.kiosk-mode .topbar,body.kiosk-mode .kiosk-clock-card{
 }
 body.kiosk-mode .brand strong{font-size:var(--regular)}
 body.kiosk-mode :is(.brand small,.account-bar,.kiosk-clock-card span,.kiosk-term-label,.kiosk-heading .muted){font-size:var(--small)}
-body.kiosk-mode .kiosk-clock-card strong{font-size:clamp(26px,3.9dvh,43px);line-height:1.18;color:var(--green)}
+/* Reserve the entire time field even when Prompt uses proportional digits. */
+body.kiosk-mode .kiosk-clock-card{
+  --clock-size:clamp(26px,3.9dvh,43px);
+  width:calc(5.3 * var(--clock-size) + 22px);
+  justify-self:end;
+}
+body.kiosk-mode .kiosk-clock-card strong{
+  font-size:var(--clock-size);line-height:1.18;color:var(--green);
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
 #kiosk-connection{
   display:inline-flex;align-items:center;gap:.5em;color:var(--text-muted);
   font-size:var(--small);font-weight:500;white-space:nowrap;
@@ -1004,7 +1013,7 @@ body.kiosk-mode .kiosk-monthly-visual .attendance-donut{width:min(100%,22.5dvh)}
 @media(min-width:1500px) and (min-height:920px){
   body.kiosk-mode .kiosk-monthly-visual{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}
 }
-@media(min-width:1100px) and (max-height:850px){
+@media(min-width:1100px) and (max-height:900px){
   body.kiosk-mode .kiosk-monthly-visual .attendance-donut{width:min(100%,18dvh)}
 }
 body.kiosk-mode .attendance-donut-caption{font-size:13px}
@@ -1127,7 +1136,7 @@ body.kiosk-mode .kiosk-panel:is([data-signal="ready"],[data-signal="complete"]) 
   body.kiosk-mode .kiosk-daily-stats>div{padding:clamp(3px,.55dvh,7px) 9px}
   body.kiosk-mode .kiosk-absence-note{margin:0}
 }
-@media(min-width:1100px) and (max-height:850px){
+@media(min-width:1100px) and (max-height:900px){
   body.kiosk-mode .kiosk-view :is(.kiosk-details,.kiosk-panel){padding:8px 11px}
   body.kiosk-mode .kiosk-panel .input-action input{min-height:39px;padding-block:4px}
   body.kiosk-mode .kiosk-panel .scan-result{min-height:31px}
@@ -1207,7 +1216,8 @@ body.kiosk-mode .kiosk-heading{
 }
 @media(max-width:600px){
   body.kiosk-mode .kiosk-heading{grid-template-columns:1fr;gap:8px}
-  body.kiosk-mode .kiosk-clock-card{grid-column:1;grid-row:2}
+  body.kiosk-mode .kiosk-clock-card{grid-column:1;grid-row:2;width:100%;--clock-size:clamp(24px,8vw,34px)}
+  body.kiosk-mode .kiosk-clock-card strong{width:5.3em;text-align:right}
   .kiosk-period{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:12px}
   #kiosk-period-title{margin:0;padding:.32em .65em}
   .kiosk-heading .kiosk-period small{font-size:11px}
