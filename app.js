@@ -162,14 +162,33 @@
     });
   }
 
-  function setScanResult(message, kind, selector, statusLabel) {
+  const circle = "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0";
+  const clockIcon = circle + " M12 6v6l4 2";
+  const kioskFeedback = {
+    ready: ["ready", "แตะบัตรนักเรียน", ""],
+    checking: ["ready", "กำลังตรวจสอบบัตร", ""],
+    arrival: ["success", "บันทึกเข้าสำเร็จ", "M4 12l5 5L20 6", "มาปกติ · บันทึกเวลาเข้าแล้ว"],
+    departure: ["success", "บันทึกออกสำเร็จ", "M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5", "ออกตามเวลา · บันทึกเวลาออกแล้ว"],
+    late: ["caution", "มาสาย", clockIcon, "มาสาย · บันทึกเวลาเข้าแล้ว"],
+    early: ["caution", "ออกก่อนเวลา", clockIcon, "ออกก่อนเวลา · บันทึกเวลาออกแล้ว"],
+    complete: ["complete", "บันทึกครบแล้ว", circle + " M7 12l3 3 7-7", "วันนี้บันทึกเวลาเข้าและออกครบแล้ว"],
+    duplicate: ["warning", "แตะบัตรซ้ำ", "M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2", "รายการนี้บันทึกแล้ววันนี้"],
+    tooSoon: ["warning", "แตะบัตรซ้ำ", clockIcon, "บันทึกเวลาเข้าแล้ว แตะออกได้ตั้งแต่ 13:00 น."],
+    unknown: ["error", "ไม่พบบัตรในระบบ", circle + " M9 9l6 6m0-6-6 6", "ไม่พบรหัสบัตรนี้ในรายชื่อนักเรียน"],
+    inactive: ["error", "บัตรถูกปิดใช้งาน", circle + " M5 5l14 14", "กรุณาติดต่อเจ้าหน้าที่"],
+    error: ["error", "เกิดข้อผิดพลาด", circle + " M12 7v6m0 4v-.1", "บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง"]
+  };
+
+  function setScanResult(message, kind, selector, feedback = "ready") {
     const result = $(selector || "#scan-result");
     if (result.id === "kiosk-scan-result") {
-      const signal = statusLabel ? kind : kind ? "error" : "";
+      const [signal, title, icon, detail] = kioskFeedback[feedback];
       $(".kiosk-panel").dataset.signal = signal;
-      $("#kiosk-scan-title").textContent = statusLabel || (signal ? "ผิดปกติ" : "แตะบัตรนักเรียน");
-      $(".kiosk-wave").textContent = { success: "✓", warning: "◷", error: "!" }[signal] || "";
-      kind = signal;
+      $("#kiosk-scan-title").textContent = title;
+      $("#kiosk-signal-icon").setAttribute("d", icon);
+      $("#kiosk-scan-instruction").hidden = feedback !== "ready";
+      message = detail || message;
+      kind = signal === "caution" ? "warning" : signal;
     }
     result.textContent = message;
     result.className = `scan-result${kind ? ` ${kind}` : ""}`;
@@ -243,8 +262,46 @@
     };
   }
 
+  const kioskDateFormat = new Intl.DateTimeFormat("th-TH-u-ca-buddhist", {
+    timeZone: "Asia/Bangkok", weekday: "long", year: "numeric", month: "long", day: "numeric"
+  });
+
+  function renderKioskPeriod(time) {
+    const cutoff = state.settings?.cutoff_time?.slice(0, 5);
+    if (!cutoff) return;
+    const [period, title, detail] = time >= KIOSK_DEPARTURE_START_TIME
+      ? ["departure", "เปิดรับลงเวลาออก", "สำหรับผู้ที่ลงเวลาเข้าแล้ว"]
+      : time <= cutoff
+        ? ["normal", "ช่วงเวลามาปกติ", `ลงเวลาเข้าไม่เกิน ${cutoff} น.`]
+        : ["late", "ช่วงเวลามาสาย", `ลงเวลาเข้าหลัง ${cutoff} น.`];
+    const panel = $(".kiosk-period");
+    if (panel.dataset.period === period && $("#kiosk-period-detail").textContent === detail) return;
+    panel.dataset.period = period;
+    $("#kiosk-period-title").textContent = title;
+    $("#kiosk-period-detail").textContent = detail;
+  }
+
+  function renderKioskRate() {
+    const arrivals = new Set(state.todayScans.filter(scan => scan.scan_type === "arrival").map(scan => scan.student_id));
+    const active = state.students.filter(student => student.active);
+    const count = active.filter(student => arrivals.has(student.student_id)).length;
+    const percent = active.length ? count * 100 / active.length : 0;
+    $("#kiosk-rate-value").textContent = active.length ? `${percent.toFixed(1)}%` : "—";
+    $("#kiosk-rate-fill").style.width = `${percent}%`;
+    $("#kiosk-rate-count").textContent = active.length
+      ? `มาเรียนแล้ว ${count.toLocaleString("th-TH")} จาก ${active.length.toLocaleString("th-TH")} คน`
+      : "ไม่มีนักเรียนที่เปิดใช้งาน";
+  }
+
   function updateKioskClock() {
-    $("#kiosk-clock").textContent = displayTime(new Date());
+    const now = new Date();
+    $("#kiosk-clock").textContent = displayTime(now);
+    if (state.selectedMode === "scanner") renderKioskPeriod(localTime(now));
+    const date = kioskDateFormat.format(now);
+    if ($("#kiosk-present-date").textContent !== date) {
+      $("#kiosk-present-date").textContent = date;
+      $(".kiosk-date-chip").dateTime = todayKey(now);
+    }
   }
 
   async function loadTodayScans(today) {
@@ -566,9 +623,6 @@
     $("#today-label").textContent = new Date().toLocaleDateString("th-TH", {
       timeZone: "Asia/Bangkok", weekday: "long", year: "numeric", month: "long", day: "numeric"
     });
-    $("#kiosk-today").textContent = new Date().toLocaleDateString("th-TH", {
-      timeZone: "Asia/Bangkok", weekday: "long", year: "numeric", month: "long", day: "numeric"
-    });
     updateKioskClock();
     $("#card-input").disabled = mode !== "admin";
     $("#scan-form button").disabled = mode !== "admin";
@@ -576,7 +630,43 @@
     (mode === "scanner" ? $("#kiosk-card-input") : $("#card-input")).focus();
   }
 
+  let connectionVersion = 0;
+  let connectionTimer;
+  function showConnection(connected) {
+    if (state.selectedMode !== "scanner") return;
+    connectionVersion++;
+    clearTimeout(connectionTimer);
+    const badge = $("#kiosk-connection");
+    const online = navigator.onLine && connected;
+    badge.dataset.online = String(online);
+    badge.textContent = !navigator.onLine ? "ออฟไลน์" : online ? "ระบบออนไลน์" : "เชื่อมต่อไม่ได้";
+    if (navigator.onLine) connectionTimer = setTimeout(checkConnection, 120000);
+  }
+
+  async function checkConnection() {
+    if (!db || state.selectedMode !== "scanner" || document.hidden) return;
+    const version = ++connectionVersion;
+    let connected = false;
+    try {
+      const response = await db.from("app_settings").select("id", { head: true }).eq("id", 1);
+      connected = !response.error;
+    } catch {
+      // A failed connection check must never interrupt a scan.
+    }
+    if (version === connectionVersion) showConnection(connected);
+  }
+
   async function loadData() {
+    try {
+      await loadDashboardData();
+      showConnection(true);
+    } catch (error) {
+      void checkConnection();
+      throw error;
+    }
+  }
+
+  async function loadDashboardData() {
     const today = todayKey(new Date());
     const [students, activities, holidays, settings, metrics, recentScans] = await Promise.all([
       db.from("students").select("*").order("student_id").range(0, 9999),
@@ -600,6 +690,10 @@
     state.lateTodayCount = dailySummary.late;
     state.earlyTodayCount = dailySummary.early;
     state.presentTodayCount = dailySummary.present;
+    if (state.selectedMode === "scanner") {
+      renderKioskRate();
+      renderKioskPeriod(localTime(new Date()));
+    }
     await loadActivityAttendance();
     initializeAttendanceReportFilters();
     initializeDailyAttendanceFilters();
@@ -636,8 +730,29 @@
     populateSettings();
   }
 
+  const countFrames = new WeakMap();
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function updateKioskCount(selector, value) {
+    const element = $(selector);
+    const from = Number(element.textContent);
+    cancelAnimationFrame(countFrames.get(element));
+    if (state.selectedMode !== "scanner" || document.hidden || reduceMotion.matches ||
+        !Number.isFinite(from) || !Number.isFinite(value) || from === value) {
+      element.textContent = value;
+      return;
+    }
+    const start = performance.now();
+    function step(now) {
+      const progress = Math.min(1, Math.max(0, (now - start) / 420));
+      element.textContent = Math.round(from + (value - from) * (1 - (1 - progress) ** 3));
+      if (progress < 1) countFrames.set(element, requestAnimationFrame(step));
+    }
+    countFrames.set(element, requestAnimationFrame(step));
+  }
+
   function renderStats() {
-    $("#stat-students").textContent = state.students.filter((student) => student.active).length;
+    const activeCount = state.students.filter((student) => student.active).length;
+    $("#stat-students").textContent = activeCount;
     $("#stat-today").textContent = state.todayCount;
     $("#stat-normal").textContent = state.normalTodayCount;
     $("#stat-late").textContent = state.lateTodayCount;
@@ -646,10 +761,10 @@
     const scheduledToday = inTerm && isScheduledDate(today);
     $("#stat-absent").textContent = scheduledToday ? "—" : "0";
     $("#stat-absence-note").textContent = scheduledToday ? "สรุปหลังสิ้นวัน" : "วันนี้ไม่ใช่วันทำการ";
-    $("#kiosk-active-count").textContent = state.students.filter((student) => student.active).length;
-    $("#kiosk-present-count").textContent = state.presentTodayCount;
-    $("#kiosk-on-time-count").textContent = state.normalTodayCount;
-    $("#kiosk-late-count").textContent = state.lateTodayCount;
+    updateKioskCount("#kiosk-active-count", activeCount);
+    updateKioskCount("#kiosk-present-count", state.presentTodayCount);
+    updateKioskCount("#kiosk-on-time-count", state.normalTodayCount);
+    updateKioskCount("#kiosk-late-count", state.lateTodayCount);
     $("#kiosk-absent-count").textContent = scheduledToday ? "—" : "0";
     $("#kiosk-absence-note").textContent = scheduledToday
       ? "วันขาดจะสรุปเมื่อผ่านวันทำการนี้แล้ว" : "วันนี้ไม่ใช่วันทำการ";
@@ -689,7 +804,7 @@
     chart.querySelector("[data-total]").textContent = total.toLocaleString("th-TH");
     chart.querySelector("svg").setAttribute(
       "aria-label",
-      `สัดส่วนการมาเรียน: ปกติ ${values.normal} สาย ${values.late} ขาด ${values.absent} วัน-นักเรียน`
+      `ยอดสะสมในเดือนที่เลือก มาปกติ ${values.normal} มาสาย ${values.late} ขาดเรียน ${values.absent} รวม ${total} รายการ`
     );
   }
 
@@ -713,6 +828,7 @@
       $("#kiosk-attendance-percent").textContent = "—";
       $("#kiosk-record-time").textContent = "—";
       $("#kiosk-record-type").textContent = "";
+      $("#kiosk-record-type").removeAttribute("data-status");
       $("#kiosk-scan-instruction").textContent = "แตะบัตรได้เลย ระบบจะบันทึกอัตโนมัติ";
       return;
     }
@@ -724,6 +840,7 @@
       if (scan.student_id === student.student_id && (!lastScan || scan.scanned_at > lastScan.scanned_at)) lastScan = scan;
     });
     $("#kiosk-record-time").textContent = lastScan ? dateTimeLabel(lastScan.scanned_at) : "—";
+    $("#kiosk-record-type").dataset.status = lastScan?.status || "";
     $("#kiosk-record-type").textContent = lastScan
       ? `${lastScan.scan_type === "departure" ? "เวลาออก" : "เวลาเข้า"} · ${scanStatusLabel(lastScan)}`
       : "ยังไม่มีรายการวันนี้";
@@ -1501,14 +1618,14 @@
       clearKioskLookup();
       renderKioskSummary();
     }
-    setScanResult("กำลังตรวจสอบบัตร...", "", resultSelector);
+    setScanResult("กำลังตรวจสอบบัตร...", "", resultSelector, "checking");
     try {
       const lookup = await db.from("students")
         .select("student_id,student_number,full_name,branch,level,room,class_name,active")
         .eq("card_uid", cardUid).maybeSingle();
       const student = requireSuccess(lookup);
       if (!student || !student.active) {
-        setScanResult(student ? `บัตรของ ${student.full_name} ถูกปิดใช้งาน` : "ไม่พบรหัสบัตรนี้ในรายชื่อนักเรียน", "error", resultSelector);
+        setScanResult(student ? `บัตรของ ${student.full_name} ถูกปิดใช้งาน` : "ไม่พบรหัสบัตรนี้ในรายชื่อนักเรียน", "error", resultSelector, student ? "inactive" : "unknown");
         return;
       }
       if (isKiosk) {
@@ -1527,11 +1644,11 @@
         if (hasArrival && hasDeparture) {
           state.currentStudent = student;
           renderKioskSummary();
-          setScanResult(`${student.full_name} บันทึกเวลาเข้าและออกครบแล้ววันนี้`, "warning", resultSelector);
+          setScanResult("วันนี้บันทึกเวลาเข้าและออกครบแล้ว", "warning", resultSelector, "complete");
           return;
         }
         if (hasArrival && currentTime < KIOSK_DEPARTURE_START_TIME) {
-          setScanResult("ยังไม่สามารถบันทึกเวลาออกได้ กรุณาแตะหลัง 13:00 น.", "warning", resultSelector);
+          setScanResult("ยังไม่สามารถบันทึกเวลาออกได้ กรุณาแตะหลัง 13:00 น.", "warning", resultSelector, "tooSoon");
           return;
         }
         scanType = hasArrival ? "departure" : "arrival";
@@ -1549,7 +1666,7 @@
       }).select("id").single();
       if (result.error) {
         if (result.error.code === "23505") {
-          setScanResult(`${student.full_name} บันทึกการสแกนรายการนี้แล้ววันนี้`, "warning", resultSelector);
+          setScanResult(`${student.full_name} บันทึกการสแกนรายการนี้แล้ววันนี้`, "warning", resultSelector, "duplicate");
           return;
         }
         throw result.error;
@@ -1559,14 +1676,14 @@
         ? (status === "early" ? "ออกก่อนเวลา" : "ออกตามเวลา")
         : (status === "normal" ? "มาปกติ" : "มาสาย");
       setScanResult(`${student.full_name} · ${scanType === "departure" ? "บันทึกเวลาออกแล้ว" : "บันทึกเวลาเข้าแล้ว"} · ${statusMessage}`,
-        status === "normal" ? "success" : "warning", resultSelector, statusMessage);
+        status === "normal" ? "success" : "warning", resultSelector, status === "normal" ? scanType : status);
       try {
         await loadData();
       } catch (refreshError) {
         showToast("บันทึกแล้ว แต่โหลดสถิติไม่สำเร็จ", true);
       }
     } catch (error) {
-      setScanResult(`บันทึกไม่สำเร็จ: ${error.message || "เกิดข้อผิดพลาด"}`, "error", resultSelector);
+      setScanResult(`บันทึกไม่สำเร็จ: ${error.message || "เกิดข้อผิดพลาด"}`, "error", resultSelector, "error");
     } finally {
       input.value = "";
       input.focus();
@@ -1830,6 +1947,11 @@
   }
 
   function attachEvents() {
+    window.addEventListener("offline", () => showConnection(false));
+    window.addEventListener("online", checkConnection);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkConnection();
+    });
     window.addEventListener("resize", renderAttendanceTrend);
     if (window.ResizeObserver) {
       const observer = new ResizeObserver(() => {

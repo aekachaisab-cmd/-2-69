@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#155c9a">
   <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
-  <link rel="stylesheet" href="styles.css?v=21">
+  <link rel="stylesheet" href="styles.css?v=24">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script defer src="app.js?v=25"></script>
+  <script defer src="app.js?v=28"></script>
 </head>
 <body>
   <header class="topbar">
@@ -110,10 +110,19 @@
     <section id="kiosk-view" class="kiosk-view hidden">
       <header class="kiosk-heading">
         <div>
-          <p class="eyebrow">STUDENT RFID CHECK-IN</p>
-          <h1>ระบบลงเวลาเข้าโรงเรียน</h1>
+          <p class="eyebrow">STUDENT ATTENDANCE SYSTEM</p>
+          <h1>ระบบบันทึกเวลา เข้า–ออก</h1>
           <p class="kiosk-term-label">ภาคเรียนที่ 2 ปีการศึกษา 2569</p>
-          <p id="kiosk-today" class="muted"></p>
+          <span id="kiosk-connection" role="status">กำลังเชื่อมต่อ</span>
+        </div>
+        <div class="kiosk-rate">
+          <div><span>อัตราการมาเรียนวันนี้</span><strong id="kiosk-rate-value">—</strong></div>
+          <div class="kiosk-rate-track" aria-hidden="true"><span id="kiosk-rate-fill"></span></div>
+          <small id="kiosk-rate-count">กำลังโหลดข้อมูล</small>
+        </div>
+        <div class="kiosk-period" role="status">
+          <strong id="kiosk-period-title">ช่วงเวลาลงบัตร</strong>
+          <small id="kiosk-period-detail">กำลังโหลดข้อมูล</small>
         </div>
         <div class="kiosk-clock-card"><span>เวลาปัจจุบัน</span><strong id="kiosk-clock">--:--:--</strong></div>
       </header>
@@ -121,8 +130,8 @@
           <article class="panel kiosk-details">
             <div class="kiosk-student-grid">
               <div class="kiosk-field kiosk-field-name"><span>ชื่อ - นามสกุล</span><strong id="kiosk-student-name">รอแตะบัตร</strong></div>
-              <div class="kiosk-field kiosk-field-branch"><span>สาขา</span><strong id="kiosk-student-branch">—</strong></div>
-              <div class="kiosk-field"><span>ระดับ</span><strong id="kiosk-student-level">—</strong></div>
+              <div class="kiosk-field kiosk-field-branch"><span>สาขาวิชา</span><strong id="kiosk-student-branch">—</strong></div>
+              <div class="kiosk-field"><span>ระดับชั้น</span><strong id="kiosk-student-level">—</strong></div>
               <div class="kiosk-field"><span>ห้อง</span><strong id="kiosk-student-room">—</strong></div>
               <div class="kiosk-field"><span>เลขที่</span><strong id="kiosk-student-number">—</strong></div>
             </div>
@@ -134,13 +143,13 @@
             </div>
             <p id="kiosk-absence-note" class="hint kiosk-absence-note">สถานะขาดสรุปหลังสิ้นวัน</p>
           </article>
-          <article class="panel kiosk-panel">
+          <article class="panel kiosk-panel" data-signal="ready">
             <div class="kiosk-bottom-grid">
               <div class="kiosk-result-card">
-                <h3>ผลประเมินกิจกรรมเข้าแถว</h3>
+                <h3>ผลประเมินกิจกรรมหน้าแถว</h3>
                 <div class="kiosk-assessment">
-                  <div><span>วันเข้าร่วม</span><strong id="kiosk-attendance-days">—</strong></div>
-                  <div><span>ร้อยละปกติ</span><strong><span id="kiosk-attendance-percent">—</span>%</strong></div>
+                  <div><span>จำนวนวันเข้าร่วม</span><strong><span id="kiosk-attendance-days">—</span> <small>วัน</small></strong></div>
+                  <div><span>ร้อยละมาปกติ</span><strong><span id="kiosk-attendance-percent">—</span>%</strong></div>
                 </div>
               </div>
               <div class="kiosk-result-card">
@@ -150,7 +159,7 @@
               </div>
             </div>
             <div class="kiosk-scan-heading">
-              <span class="kiosk-wave" aria-hidden="true"></span>
+              <span class="kiosk-wave" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path id="kiosk-signal-icon"></path></svg></span>
               <div><h2 id="kiosk-scan-title">แตะบัตรนักเรียน</h2><p id="kiosk-scan-instruction" class="kiosk-help">แตะบัตรได้เลย ระบบจะบันทึกอัตโนมัติ</p></div>
             </div>
             <form id="kiosk-scan-form" class="scan-form" data-mode="scanner">
@@ -169,10 +178,10 @@
             <form id="kiosk-lookup-form" class="kiosk-lookup-form">
               <label class="sr-only" for="kiosk-lookup-number">เลขประจำตัวหรือรหัสนักเรียน</label>
               <input id="kiosk-lookup-number" type="search" autocomplete="off" placeholder="เลขประจำตัวนักเรียน" required>
-              <button class="button button-secondary" type="submit">ค้นหา</button>
+              <button class="button button-primary" type="submit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>ค้นหา</button>
               <button id="kiosk-lookup-clear" class="button button-secondary" type="button">ล้าง</button>
             </form>
-            <label class="forecast-rate-control">พยากรณ์โอกาสที่เหลือ
+            <label class="forecast-rate-control"><span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m2 18 7-7 4 4 9-10m-7 0h7v7"/></svg>พยากรณ์โอกาสที่เหลือ</span>
               <select id="kiosk-forecast-rate"><option value="50">เข้าร่วม 50%</option><option value="100">เข้าร่วม 100%</option></select>
             </label>
             <div id="kiosk-lookup-result" class="kiosk-lookup-result hidden" role="status" aria-live="polite"></div>
@@ -180,14 +189,19 @@
       </section>
       <section class="kiosk-dashboard-grid" aria-label="สถิติการเข้าเรียน">
         <aside id="kiosk-present-card" class="kiosk-present-card">
-          <span class="mode-icon" aria-hidden="true">วันนี้</span>
+          <time class="kiosk-date-chip">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15l3 3 5-5"/>
+            </svg>
+            <span id="kiosk-present-date"></span>
+          </time>
           <h2>จำนวนผู้มาเรียนวันนี้</h2>
           <strong id="kiosk-present-count">0</strong>
           <span class="kiosk-present-label">คนที่ลงเวลาเข้าแล้ว (รวมมาสาย)</span>
         </aside>
         <article class="panel kiosk-month-panel">
           <div class="kiosk-dashboard-card-heading">
-            <h2>สถิติรายเดือน</h2>
+            <h2>สถิติการมาเรียนรายเดือน</h2>
             <label>เลือกเดือน<input id="kiosk-dashboard-month" type="month"></label>
           </div>
           <div class="attendance-month-visual kiosk-monthly-visual" id="kiosk-month-attendance-chart">
@@ -200,17 +214,17 @@
                   <circle class="attendance-donut-segment absent" data-status="absent" cx="90" cy="90" r="64"></circle>
                 </g>
                 <text class="attendance-donut-total" data-total x="90" y="86">0</text>
-                <text class="attendance-donut-caption" x="90" y="108">วัน-นักเรียน</text>
+                <text class="attendance-donut-caption" x="90" y="108">ยอดสะสม</text>
               </svg>
             </figure>
             <div class="attendance-month-legend" aria-label="รายละเอียดการมาเรียน">
-              <div><span class="attendance-legend-dot normal"></span><span>ปกติ</span><strong><span id="kiosk-month-normal">0</span><small data-percent="normal">0%</small></strong></div>
+              <div><span class="attendance-legend-dot normal"></span><span>มาปกติ</span><strong><span id="kiosk-month-normal">0</span><small data-percent="normal">0%</small></strong></div>
               <div><span class="attendance-legend-dot late"></span><span>มาสาย</span><strong><span id="kiosk-month-late">0</span><small data-percent="late">0%</small></strong></div>
               <div><span class="attendance-legend-dot absent"></span><span>ขาด</span><strong><span id="kiosk-month-absent">0</span><small data-percent="absent">0%</small></strong></div>
             </div>
-            <div class="attendance-student-count"><span>นักเรียนทั้งหมด</span><strong id="kiosk-month-students">0</strong></div>
+            <div class="attendance-student-count"><span>จำนวนนักเรียน</span><strong id="kiosk-month-students">0</strong></div>
           </div>
-          <p class="hint kiosk-month-note">ยอดรวมเป็นวัน-นักเรียน</p>
+          <p class="hint kiosk-month-note">สรุปการมาเรียน มาสาย และขาดเรียนสะสมในเดือนที่เลือก</p>
         </article>
         <article class="panel attendance-trend-panel kiosk-attendance-trend" data-attendance-trend>
             <div class="section-heading">

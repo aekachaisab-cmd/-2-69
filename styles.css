@@ -796,7 +796,9 @@ body.kiosk-mode .kiosk-present-card .mode-icon{width:clamp(30px,4dvh,42px);heigh
 body.kiosk-mode .kiosk-present-card h2{margin-bottom:0;font-size:clamp(14px,1.4vw,19px);line-height:1.35}
 body.kiosk-mode .kiosk-present-card>strong{margin:clamp(4px,.8dvh,9px) 0;padding:clamp(5px,.8dvh,10px);font-size:clamp(34px,4vw,58px)}
 body.kiosk-mode .kiosk-present-label{font-size:clamp(9px,.85vw,12px);line-height:1.4}
-body.kiosk-mode .kiosk-dashboard-card-heading{display:flex;align-items:center;justify-content:space-between;gap:6px}
+body.kiosk-mode .kiosk-dashboard-card-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+body.kiosk-mode .kiosk-dashboard-card-heading h2{margin:0;text-wrap:balance}
+body.kiosk-mode .kiosk-month-note{text-wrap:balance;line-height:1.4}
 body.kiosk-mode .kiosk-dashboard-card-heading h2{font-size:clamp(14px,1.35vw,18px)}
 body.kiosk-mode .kiosk-dashboard-card-heading label{display:flex;align-items:center;gap:5px;font-size:clamp(9px,.75vw,11px);white-space:nowrap}
 body.kiosk-mode .kiosk-dashboard-card-heading input{width:clamp(108px,10vw,145px);min-height:32px;padding:4px 6px;font-size:clamp(10px,.8vw,12px)}
@@ -906,7 +908,18 @@ body.kiosk-mode .topbar,body.kiosk-mode .kiosk-clock-card{
 }
 body.kiosk-mode .brand strong{font-size:var(--regular)}
 body.kiosk-mode :is(.brand small,.account-bar,.kiosk-clock-card span,.kiosk-term-label,.kiosk-heading .muted){font-size:var(--small)}
-body.kiosk-mode .kiosk-clock-card strong{font-size:clamp(23px,3.3dvh,36px);color:var(--green)}
+body.kiosk-mode .kiosk-clock-card strong{font-size:clamp(26px,3.9dvh,43px);line-height:1.18;color:var(--green)}
+#kiosk-connection{
+  display:inline-flex;align-items:center;gap:.5em;color:var(--text-muted);
+  font-size:var(--small);font-weight:500;white-space:nowrap;
+}
+#kiosk-connection::before{
+  content:"";width:.62em;height:.62em;border-radius:50%;background:currentColor;
+  box-shadow:0 0 0 3px color-mix(in srgb,currentColor 12%,transparent);
+}
+#kiosk-connection[data-online="true"]{color:var(--status-normal)}
+#kiosk-connection[data-online="true"]::before{background:#20bf76}
+#kiosk-connection[data-online="false"]{color:var(--status-late)}
 body.kiosk-mode .kiosk-heading{border-left:5px solid var(--green)}
 body.kiosk-mode .kiosk-heading .eyebrow{font-size:11px;letter-spacing:.14em}
 body.kiosk-mode .kiosk-heading h1{font-size:clamp(22px,3dvh,34px)}
@@ -986,7 +999,14 @@ body.kiosk-mode .kiosk-present-card>strong{
   color:var(--green);background:none;border:none;margin:.8dvh 0;padding:0;
 }
 body.kiosk-mode .kiosk-present-label{font-size:var(--regular)}
-body.kiosk-mode .kiosk-monthly-visual .attendance-donut{width:min(100%,22dvh)}
+body.kiosk-mode .kiosk-monthly-visual{padding-block:3px}
+body.kiosk-mode .kiosk-monthly-visual .attendance-donut{width:min(100%,22.5dvh)}
+@media(min-width:1500px) and (min-height:920px){
+  body.kiosk-mode .kiosk-monthly-visual{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}
+}
+@media(min-width:1100px) and (max-height:850px){
+  body.kiosk-mode .kiosk-monthly-visual .attendance-donut{width:min(100%,18dvh)}
+}
 body.kiosk-mode .attendance-donut-caption{font-size:13px}
 body.kiosk-mode .attendance-donut-segment{transition:stroke-width .2s,opacity .2s}
 body.kiosk-mode .attendance-donut-segment:hover{stroke-width:27}
@@ -1028,7 +1048,6 @@ body.kiosk-mode .attendance-trend-plot g:hover>.attendance-trend-bar{opacity:.72
   body.kiosk-mode .kiosk-student-rfid-grid,body.kiosk-mode .kiosk-dashboard-grid{grid-template-columns:minmax(0,1fr)}
   body.kiosk-mode .kiosk-panel{grid-row:1}
   body.kiosk-mode .kiosk-monthly-visual{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
-  body.kiosk-mode .kiosk-dashboard-card-heading{flex-wrap:wrap}
   body.kiosk-mode .kiosk-panel .input-action input{font-size:15px}
 }
 
@@ -1036,18 +1055,160 @@ body.kiosk-mode .attendance-trend-plot g:hover>.attendance-trend-bar{opacity:.72
 .kiosk-panel[data-signal="success"]{--lamp:#22d879;--signal-text:var(--status-normal)}
 .kiosk-panel[data-signal="warning"]{--lamp:#ffca16;--signal-text:var(--status-late)}
 .kiosk-panel[data-signal="error"]{--lamp:#ff4854;--signal-text:var(--status-danger)}
-body.kiosk-mode .kiosk-view .kiosk-panel[data-signal]:not([data-signal=""]){
+body.kiosk-mode .kiosk-view .kiosk-panel[data-signal]:not([data-signal="ready"]){
   border-color:var(--lamp);
   background:linear-gradient(140deg,color-mix(in srgb,var(--lamp) 14%,var(--surface)),var(--surface) 78%);
   box-shadow:0 0 18px color-mix(in srgb,var(--lamp) 44%,transparent);
 }
-.kiosk-panel[data-signal]:not([data-signal=""]) #kiosk-scan-title{color:var(--signal-text)}
-body.kiosk-mode .kiosk-panel[data-signal]:not([data-signal=""]) .kiosk-wave{
+.kiosk-panel[data-signal]:not([data-signal="ready"]) #kiosk-scan-title{color:var(--signal-text)}
+body.kiosk-mode .kiosk-panel[data-signal]:not([data-signal="ready"]) .kiosk-wave{
   background:var(--lamp);color:#131b26;font:700 32px/1 "Segoe UI Symbol",sans-serif;
   box-shadow:0 0 0 5px color-mix(in srgb,var(--lamp) 24%,transparent),0 0 21px var(--lamp);
   animation:none;
 }
-.kiosk-panel[data-signal]:not([data-signal=""]) .kiosk-wave::before{display:none}
-.kiosk-panel[data-signal]:not([data-signal=""]) #kiosk-card-input{
+.kiosk-panel[data-signal]:not([data-signal="ready"]) .kiosk-wave::before{display:none}
+.kiosk-panel[data-signal]:not([data-signal="ready"]) #kiosk-card-input{
   border-color:var(--lamp);box-shadow:0 0 12px color-mix(in srgb,var(--lamp) 48%,transparent);
+}
+/* Student identity and RFID summary */
+.kiosk-date-chip{
+  display:inline-flex;align-items:center;justify-content:center;gap:.55em;
+  max-width:100%;margin-bottom:clamp(9px,1.5dvh,18px);padding:.52em 1em;
+  border:1px solid color-mix(in srgb,var(--green) 24%,transparent);
+  border-radius:2em;background:var(--accent-soft);color:var(--green);
+  font-size:clamp(13px,1.05vw,18px);font-weight:600;text-wrap:balance;
+}
+.kiosk-date-chip svg{width:1.3em;height:1.3em;flex:none}
+body.kiosk-mode .kiosk-student-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.kiosk-mode .kiosk-field{grid-column:auto;padding:clamp(3px,.52dvh,7px) 9px}
+body.kiosk-mode .kiosk-field-name,body.kiosk-mode .kiosk-field-branch{grid-column:1/-1}
+body.kiosk-mode .kiosk-field strong{margin:0}
+#kiosk-student-name{font-size:clamp(19px,2.45dvh,28px);font-weight:700}
+#kiosk-student-branch{font-size:clamp(14px,1.85dvh,20px);font-weight:500}
+body.kiosk-mode :is(.kiosk-details,.kiosk-panel){
+  word-break:normal;overflow-wrap:anywhere;line-height:1.3;
+}
+body.kiosk-mode .kiosk-bottom-grid{
+  grid-template-columns:minmax(0,1fr);width:100%;gap:clamp(4px,.65dvh,9px);
+}
+body.kiosk-mode .kiosk-result-card{text-align:center;padding:clamp(4px,.65dvh,9px) 8px}
+body.kiosk-mode .kiosk-result-card h3{font-size:clamp(14px,1.8dvh,19px);margin:0 0 2px;text-wrap:balance}
+body.kiosk-mode .kiosk-assessment{grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
+body.kiosk-mode .kiosk-assessment>div{justify-content:center;justify-items:center;border-radius:0}
+body.kiosk-mode .kiosk-assessment>div+div{border-left:1px solid var(--border)}
+body.kiosk-mode .kiosk-assessment strong{font-size:clamp(22px,2.9dvh,32px);line-height:1.2}
+.kiosk-assessment strong small{font-size:.62em}
+#kiosk-attendance-days{display:inline}
+#kiosk-record-time{font-size:clamp(16px,2.1dvh,23px);text-wrap:balance}
+#kiosk-record-type{display:block;font-weight:500;margin:0}
+#kiosk-record-type[data-status="normal"]{color:var(--status-normal)}
+#kiosk-record-type:is([data-status="late"],[data-status="early"]){color:var(--status-late)}
+body.kiosk-mode .kiosk-panel{gap:clamp(5px,.8dvh,10px)}
+body.kiosk-mode .kiosk-scan-heading{min-height:clamp(48px,6.6dvh,74px)}
+body.kiosk-mode .kiosk-scan-heading h2{margin:0;font-size:clamp(19px,2.75dvh,30px)}
+body.kiosk-mode .kiosk-panel .scan-result{padding:4px 7px;text-wrap:balance}
+.kiosk-wave svg{width:72%;height:72%}
+.kiosk-panel[data-signal="ready"] .kiosk-wave svg{display:none}
+.kiosk-panel:is([data-signal="ready"],[data-signal="complete"]){--lamp:#49baff;--signal-text:#0967ac}
+:root[data-theme-dark="true"] .kiosk-panel:is([data-signal="ready"],[data-signal="complete"]){--signal-text:#82cfff}
+.kiosk-panel[data-signal="caution"]{--lamp:#ff9026;--signal-text:#994400}
+:root[data-theme-dark="true"] .kiosk-panel[data-signal="caution"]{--signal-text:#ffb673}
+body.kiosk-mode .kiosk-panel[data-signal="ready"] .kiosk-wave,
+body.kiosk-mode .kiosk-panel:is([data-signal="ready"],[data-signal="complete"]) #kiosk-scan-result{background:#106baa;color:white}
+.kiosk-panel[data-signal="ready"] #kiosk-scan-title{color:var(--signal-text)}
+.kiosk-panel[data-signal="ready"] #kiosk-card-input{border-color:var(--signal-text);box-shadow:0 0 0 3px color-mix(in srgb,var(--lamp) 25%,transparent)}
+.kiosk-panel:is([data-signal="caution"],[data-signal="warning"]) #kiosk-scan-result{
+  background:color-mix(in srgb,var(--lamp) 15%,var(--surface));color:var(--signal-text);
+}
+@media(min-width:1100px) and (min-height:740px){
+  body.kiosk-mode .kiosk-view{grid-template-rows:auto minmax(min-content,1.06fr) minmax(275px,.94fr)}
+  body.kiosk-mode .kiosk-view :is(.kiosk-details,.kiosk-panel){overflow:visible;height:auto;min-height:min-content;justify-content:center}
+  body.kiosk-mode .kiosk-details{gap:clamp(4px,.7dvh,9px)}
+  body.kiosk-mode .kiosk-daily-stats>div{padding:clamp(3px,.55dvh,7px) 9px}
+  body.kiosk-mode .kiosk-absence-note{margin:0}
+}
+@media(min-width:1100px) and (max-height:850px){
+  body.kiosk-mode .kiosk-view :is(.kiosk-details,.kiosk-panel){padding:8px 11px}
+  body.kiosk-mode .kiosk-panel .input-action input{min-height:39px;padding-block:4px}
+  body.kiosk-mode .kiosk-panel .scan-result{min-height:31px}
+  body.kiosk-mode .kiosk-daily-stats strong{font-size:19px}
+  body.kiosk-mode .kiosk-student-grid{gap:4px}
+  body.kiosk-mode .kiosk-field{padding-block:3px}
+  body.kiosk-mode .kiosk-attendance-trend{gap:3px}
+}
+@media(max-width:600px){
+  body.kiosk-mode .kiosk-panel .input-action input{font-size:clamp(12px,4vw,16px);padding-inline:3px;letter-spacing:normal}
+  body.kiosk-mode .kiosk-field{padding-inline:6px}
+  body.kiosk-mode .kiosk-daily-stats>div{padding:6px;flex-wrap:wrap}
+  body.kiosk-mode .kiosk-daily-stats strong{font-size:clamp(18px,5vw,22px)}
+  body.kiosk-mode .kiosk-scan-heading{gap:10px}
+  body.kiosk-mode .kiosk-lookup-form input{font-size:12px}
+}
+#kiosk-student-name,#kiosk-student-branch{text-wrap:balance}
+body.kiosk-mode .kiosk-lookup svg{width:1.1em;height:1.1em;vertical-align:-.18em;margin-right:.35em}
+body.kiosk-mode .kiosk-lookup .forecast-rate-control svg{color:var(--green)}
+body.kiosk-mode .kiosk-lookup:not(.has-result){gap:clamp(12px,2.2dvh,24px)}
+body.kiosk-mode .kiosk-lookup:not(.has-result) .kiosk-lookup-form{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;
+}
+body.kiosk-mode .kiosk-lookup:not(.has-result) input{grid-column:1/-1;padding-inline:12px}
+body.kiosk-mode .kiosk-lookup:not(.has-result) .forecast-rate-control{
+  padding-top:clamp(9px,1.6dvh,18px);border-top:1px solid var(--border);
+}
+body.kiosk-mode .kiosk-lookup-form .button{white-space:nowrap}
+body.kiosk-mode .kiosk-lookup.has-result .kiosk-lookup-form svg{display:none}
+@media(max-width:600px){
+  body.kiosk-mode .kiosk-heading .kiosk-term-label{display:inline;margin-right:10px}
+  body.kiosk-mode .kiosk-lookup:not(.has-result) input{font-size:14px}
+}
+body.kiosk-mode .kiosk-dashboard-card-heading input{width:12em}
+@media(max-width:600px){
+  body.kiosk-mode .topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+  body.kiosk-mode .account-bar{grid-column:1/-1;grid-row:2;flex-direction:row;justify-content:space-between;width:100%;gap:8px}
+  body.kiosk-mode .account-bar #account-email{max-width:none;white-space:normal;overflow-wrap:anywhere;overflow:visible}
+  body.kiosk-mode .account-bar .button{min-height:30px;padding:3px 5px}
+  body.kiosk-mode .brand strong{font-size:clamp(12px,3.6vw,15px)}
+  body.kiosk-mode .brand small{font-size:11px}
+  body.kiosk-mode .kiosk-heading{gap:6px;padding:9px 12px}
+  body.kiosk-mode .kiosk-clock-card{display:flex;align-items:center;justify-content:space-between}
+  body.kiosk-mode .kiosk-heading h1{font-size:clamp(18px,5.5vw,23px)}
+}
+
+/* Attendance overview */
+body.kiosk-mode .kiosk-heading{
+  display:grid;grid-template-columns:1.2fr minmax(225px,1fr) .85fr auto;
+  gap:clamp(16px,3vw,64px);align-items:center;
+}
+.kiosk-rate,.kiosk-period{font-size:var(--regular);font-weight:600}
+.kiosk-rate>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#kiosk-rate-value{font-size:clamp(18px,2.55dvh,28px);color:var(--green)}
+.kiosk-rate-track{height:clamp(6px,.8dvh,9px);background:var(--border);border-radius:10px;margin:4px 0 5px}
+#kiosk-rate-fill{
+  display:block;width:0;height:100%;border-radius:inherit;
+  background:linear-gradient(90deg,var(--theme-accent),var(--theme-accent-light));
+  transition:width .42s ease-out;
+}
+.kiosk-heading :is(.kiosk-rate,.kiosk-period) small{display:block;font-weight:500;color:var(--muted);font-size:var(--small)}
+.kiosk-period{text-align:center;--period-color:var(--green)}
+.kiosk-period[data-period="normal"]{--period-color:var(--status-normal)}
+.kiosk-period[data-period="late"]{--period-color:#ab4e00}
+:root[data-theme-dark="true"] .kiosk-period[data-period="late"]{--period-color:#ffb673}
+.kiosk-period[data-period="departure"]{--period-color:#106baa}
+:root[data-theme-dark="true"] .kiosk-period[data-period="departure"]{--period-color:#82cfff}
+#kiosk-period-title{
+  display:inline-flex;align-items:center;gap:.55em;border-radius:2em;padding:.38em .9em;
+  background:color-mix(in srgb,var(--period-color) 10%,var(--surface));
+  color:var(--period-color);margin-bottom:5px;
+}
+#kiosk-period-title::before{content:"";width:.58em;height:.58em;background:currentColor;border-radius:50%}
+@media(max-width:1099px){
+  body.kiosk-mode .kiosk-heading{grid-template-columns:1fr auto;gap:12px}
+  body.kiosk-mode .kiosk-clock-card{grid-column:2;grid-row:1}
+}
+@media(max-width:600px){
+  body.kiosk-mode .kiosk-heading{grid-template-columns:1fr;gap:8px}
+  body.kiosk-mode .kiosk-clock-card{grid-column:1;grid-row:2}
+  .kiosk-period{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:12px}
+  #kiosk-period-title{margin:0;padding:.32em .65em}
+  .kiosk-heading .kiosk-period small{font-size:11px}
 }
