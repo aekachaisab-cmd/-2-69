@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#155c9a">
   <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="app.js?v=12"></script>
@@ -13,8 +13,8 @@
 <body>
   <header class="topbar">
     <a class="brand" href="#" aria-label="หน้าหลัก">
-      <span class="brand-mark">RF</span>
-      <span><strong>บันทึกกิจกรรม</strong><small>องค์การวิชาชีพ · 2569</small></span>
+      <img class="brand-mark" src="logo_shol.png" alt="">
+      <span><strong>บันทึกกิจกรรมองค์การวิชาชีพ</strong><small>โรงเรียนจิตรลดาวิชาชีพ 2/2569</small></span>
     </a>
     <div id="account-bar" class="account-bar hidden">
       <span id="account-email"></span>
@@ -31,7 +31,7 @@
       </div>
       <div class="mode-grid">
         <button class="mode-card scanner-mode" data-mode="scanner" type="button">
-          <span class="mode-icon" aria-hidden="true">RF</span>
+          <img class="mode-icon school-logo" src="logo_shol.png" alt="">
           <strong>หน้าแสกนบัตร</strong>
           <span>เข้าสู่ระบบเพื่อเปิดเครื่องแสกนให้นักเรียนแตะบัตร</span>
         </button>
@@ -65,7 +65,7 @@
         <div>
           <p class="eyebrow">STUDENT RFID CHECK-IN</p>
           <h1>ระบบลงเวลาเข้าโรงเรียน</h1>
-          <p class="kiosk-term-label">ภาคเรียนที่ 1 ปีการศึกษา 2569</p>
+          <p class="kiosk-term-label">ภาคเรียนที่ 2 ปีการศึกษา 2569</p>
           <p id="kiosk-today" class="muted"></p>
         </div>
         <div class="kiosk-clock-card"><span>เวลาปัจจุบัน</span><strong id="kiosk-clock">--:--:--</strong></div>

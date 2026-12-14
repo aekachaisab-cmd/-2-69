@@ -1,5 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&display=swap');
 
+
+
+
 :root{font-family:"IBM Plex Sans Thai",Tahoma,sans-serif;color:#19334c;background:#f4f7fb;font-synthesis:none;text-rendering:optimizeLegibility;--green:#1769aa;--dark:#123b65;--muted:#718096;--line:#e2eaf3;--pale:#eaf4ff;--red:#b64040;--amber:#946000;--yellow:#f4c542}
 *{box-sizing:border-box}
 body{margin:0;min-width:0}
@@ -8,7 +11,7 @@ button{cursor:pointer}
 .hidden{display:none!important}
 .topbar{height:72px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(calc((100vw - 1180px)/2),24px)}
 .brand{display:flex;gap:12px;align-items:center;color:var(--dark);text-decoration:none}.brand strong,.brand small{display:block}.brand strong{font-size:15px}.brand small{font-size:11px;color:var(--muted);margin-top:1px}
-.brand-mark{background:var(--dark);color:white;border-radius:12px;width:40px;height:40px;display:grid;place-items:center;font-size:13px;font-weight:700;letter-spacing:.04em}
+.brand-mark{display:block;flex:0 0 auto;width:44px;height:44px;object-fit:contain}
 .account-bar{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:13px}
 .page{max-width:1180px;margin:0 auto;padding:36px 24px 24px}
 h1,h2,h3,p{margin-top:0}h1{font-size:30px;line-height:1.35;margin-bottom:8px;letter-spacing:-.03em}h2{font-size:20px;margin-bottom:0}h3{font-size:17px;margin:4px 0 20px}
@@ -45,6 +48,7 @@ footer{display:flex;justify-content:space-between;color:#91a09a;font-size:10px;p
 .scanner-mode{border-top:5px solid var(--green)}
 .admin-mode{border-top:5px solid var(--yellow)}
 .mode-icon{width:44px;height:44px;border-radius:13px;background:var(--pale);color:var(--green);display:grid;place-items:center;font-size:12px;font-weight:700}
+.school-logo{display:block;width:64px;height:64px;object-fit:contain;background:#fff;border-radius:10px}
 .admin-mode .mode-icon{background:#fff5d5;color:#8b6500}
 .mode-card strong{font-size:18px;color:var(--dark)}
 .mode-card>span:last-child{font-size:13px;line-height:1.7;color:var(--muted)}
@@ -67,7 +71,7 @@ input:focus,select:focus{border-color:#5a9bd0;box-shadow:0 0 0 3px #1769aa1a}
 .live-dot:before{background:#f0bd25}
 .tab.active{color:var(--green);border-color:var(--yellow)}
 .eyebrow{color:var(--green)}
-.brand-mark{background:var(--dark)}
+.brand-mark{background:transparent}
 .button-secondary,.file-button{background:#edf4fb;color:#345574}
 
 @media(max-width:850px){.entry-view,.kiosk-view{min-height:calc(100vh - 130px)}}
