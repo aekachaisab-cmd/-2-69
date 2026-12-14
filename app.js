@@ -23,6 +23,7 @@
   const kioskView = $("#kiosk-view");
   const appView = $("#app-view");
   let toastTimer;
+  let kioskResetTimer;
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({
@@ -170,6 +171,7 @@
 
   function showAuthenticatedUser(user, mode) {
     state.selectedMode = mode;
+    document.body.classList.toggle("kiosk-mode", mode === "scanner");
     entryView.classList.add("hidden");
     loginView.classList.add("hidden");
     appView.classList.toggle("hidden", mode !== "admin");
@@ -267,7 +269,7 @@
       $("#kiosk-attendance-percent").textContent = "—";
       $("#kiosk-record-time").textContent = "—";
       $("#kiosk-record-type").textContent = "";
-      $("#kiosk-scan-instruction").textContent = "แตะครั้งแรกเพื่อลงเวลาเข้าเรียน";
+      $("#kiosk-scan-instruction").textContent = "แตะบัตรเพื่อบันทึกเวลาเข้า–ออก ข้อมูลส่วนตัวจะถูกล้างภายใน 2 วินาที";
       return;
     }
     const metrics = studentMetrics(student);
@@ -288,6 +290,53 @@
     $("#kiosk-scan-instruction").textContent = !hasArrival
       ? "แตะครั้งแรกเพื่อลงเวลาเข้าเรียน"
       : hasDeparture ? "บันทึกเข้าและออกครบแล้ววันนี้" : "แตะอีกครั้งเพื่อลงเวลาออกจากโรงเรียน";
+  }
+
+  function handleKioskLookup(event) {
+    event.preventDefault();
+    const query = $("#kiosk-lookup-number").value.trim();
+    const result = $("#kiosk-lookup-result");
+    if (!query) return;
+
+    const matchesById = state.students.filter((record) => record.student_id === query);
+    const matchesByNumber = state.students.filter((record) => record.student_number && record.student_number === query);
+    const matches = matchesById.length ? matchesById : matchesByNumber;
+    result.classList.remove("hidden");
+    $("#kiosk-present-card").classList.add("has-lookup");
+    if (!matches.length) {
+      result.textContent = "ไม่พบข้อมูลนักเรียน กรุณาตรวจสอบเลขประจำตัวแล้วลองอีกครั้ง";
+      return;
+    }
+    if (matches.length > 1) {
+      result.textContent = "พบเลขประจำตัวซ้ำในทะเบียน กรุณาค้นหาด้วยรหัสนักเรียนแทน";
+      return;
+    }
+
+    const student = matches[0];
+    const metrics = studentMetrics(student);
+    const criteriaEnabled = state.settings.require_days || state.settings.require_hours ||
+      state.settings.require_activities || state.settings.require_percent;
+    const resultLabel = criteriaEnabled ? (metrics.passed ? "ผ่านเกณฑ์" : "ยังไม่ผ่านเกณฑ์") : "ยังไม่ได้กำหนดเกณฑ์";
+    result.innerHTML = `
+      <div class="kiosk-lookup-student">
+        <strong>${escapeHtml(student.full_name)}</strong>
+        <span>รหัส ${escapeHtml(student.student_id)} · ${escapeHtml(student.class_name || "ไม่ระบุชั้น")}</span>
+      </div>
+      <div class="kiosk-lookup-stats">
+        <div><span>วันเข้าร่วม</span><strong>${metrics.days}</strong></div>
+        <div><span>มาปกติ</span><strong>${metrics.normal}</strong></div>
+        <div><span>มาสาย</span><strong>${metrics.late}</strong></div>
+        <div><span>ร้อยละปกติ</span><strong>${metrics.percent.toFixed(1)}%</strong></div>
+        <div><span>กิจกรรม / ชั่วโมง</span><strong>${metrics.activities} / ${metrics.hours.toFixed(1)}</strong></div>
+        <div><span>ผลประเมิน</span><strong>${resultLabel}</strong></div>
+      </div>`;
+  }
+
+  function clearKioskLookup() {
+    const result = $("#kiosk-lookup-result");
+    result.textContent = "";
+    result.classList.add("hidden");
+    $("#kiosk-present-card").classList.remove("has-lookup");
   }
 
   function renderStudents() {
@@ -499,7 +548,9 @@
     const cardUid = input.value.trim();
     if (!cardUid) return;
     if (isKiosk) {
+      window.clearTimeout(kioskResetTimer);
       state.currentStudent = null;
+      clearKioskLookup();
       renderKioskSummary();
     }
     setScanResult("กำลังตรวจสอบบัตร...", "", resultSelector);
@@ -563,6 +614,13 @@
     } finally {
       input.value = "";
       input.focus();
+      if (isKiosk) {
+        kioskResetTimer = window.setTimeout(() => {
+          state.currentStudent = null;
+          renderKioskSummary();
+          setScanResult("พร้อมรับการสแกน", "", resultSelector);
+        }, 2000);
+      }
     }
   }
 
@@ -781,6 +839,7 @@
     $("#login-form").addEventListener("submit", handleLogin);
     $("#scan-form").addEventListener("submit", handleScan);
     $("#kiosk-scan-form").addEventListener("submit", handleScan);
+    $("#kiosk-lookup-form").addEventListener("submit", handleKioskLookup);
     $("#student-form").addEventListener("submit", handleStudentSubmit);
     $("#student-csv").addEventListener("change", handleStudentImport);
     $("#settings-form").addEventListener("submit", handleSettingsSave);
