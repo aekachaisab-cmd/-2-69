@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#155c9a">
   <title>ระบบบันทึกกิจกรรมองค์การวิชาชีพ</title>
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
   <script src="config.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="app.js?v=8"></script>
+  <script defer src="app.js?v=9"></script>
 </head>
 <body>
   <header class="topbar">
@@ -121,6 +121,7 @@
                 <label class="sr-only" for="kiosk-lookup-number">เลขประจำตัวหรือรหัสนักเรียน</label>
                 <input id="kiosk-lookup-number" type="search" autocomplete="off" placeholder="เลขประจำตัวนักเรียน" required>
                 <button class="button button-secondary" type="submit">ค้นหาสถิติ</button>
+                <button id="kiosk-lookup-clear" class="button button-secondary" type="button">ล้าง</button>
               </form>
             </section>
           </article>

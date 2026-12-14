@@ -189,7 +189,6 @@
     $("#card-input").disabled = mode !== "admin";
     $("#scan-form button").disabled = mode !== "admin";
     $("#kiosk-card-input").disabled = mode !== "scanner";
-    if ($("#kiosk-scan-form button")) $("#kiosk-scan-form button").disabled = mode !== "scanner";
     (mode === "scanner" ? $("#kiosk-card-input") : $("#card-input")).focus();
   }
 
@@ -223,7 +222,6 @@
       $("#scan-form button").disabled = false;
     } else {
       $("#kiosk-card-input").disabled = false;
-      
     }
   }
 
@@ -335,6 +333,7 @@
 
   function clearKioskLookup() {
     const result = $("#kiosk-lookup-result");
+    $("#kiosk-lookup-number").value = "";
     result.textContent = "";
     result.classList.add("hidden");
     $("#kiosk-present-card").classList.remove("has-lookup");
@@ -864,6 +863,7 @@
       }
     });
     $("#kiosk-lookup-form").addEventListener("submit", handleKioskLookup);
+    $("#kiosk-lookup-clear").addEventListener("click", clearKioskLookup);
     $("#student-form").addEventListener("submit", handleStudentSubmit);
     $("#student-csv").addEventListener("change", handleStudentImport);
     $("#settings-form").addEventListener("submit", handleSettingsSave);

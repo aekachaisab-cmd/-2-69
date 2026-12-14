@@ -135,6 +135,7 @@ input:focus,select:focus{border-color:#5a9bd0;box-shadow:0 0 0 3px #1769aa1a}
 .kiosk-lookup-form{display:flex;align-items:center;gap:8px}
 .kiosk-lookup-form input{min-width:0;min-height:44px}
 .kiosk-lookup-form .button{min-height:44px;white-space:nowrap;font-size:13px}
+.kiosk-lookup-form #kiosk-lookup-clear{background:#fff1c2;color:#765500}
 .kiosk-lookup-result{width:100%;margin-top:12px;padding:10px;border:1px solid #d5e5f1;border-radius:10px;background:#f4f9ff;color:var(--dark);font-size:13px;line-height:1.4}
 .kiosk-lookup-student{display:grid;gap:3px;margin-bottom:7px}
 .kiosk-lookup-student strong{font-size:16px}
@@ -241,3 +242,4 @@ body.kiosk-mode .kiosk-present-card .kiosk-present-label{font-size:14px}
   body.kiosk-mode .kiosk-panel .input-action .button{width:auto}
   body.kiosk-mode .kiosk-bottom-grid{grid-template-columns:1fr 1fr}
 }
+@media(max-width:420px){.kiosk-lookup-form{display:grid;grid-template-columns:1fr 1fr}.kiosk-lookup-form input{grid-column:span 2}}
