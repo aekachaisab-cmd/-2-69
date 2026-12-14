@@ -189,7 +189,7 @@
     $("#card-input").disabled = mode !== "admin";
     $("#scan-form button").disabled = mode !== "admin";
     $("#kiosk-card-input").disabled = mode !== "scanner";
-    $("#kiosk-scan-form button").disabled = mode !== "scanner";
+    if ($("#kiosk-scan-form button")) $("#kiosk-scan-form button").disabled = mode !== "scanner";
     (mode === "scanner" ? $("#kiosk-card-input") : $("#card-input")).focus();
   }
 
@@ -223,7 +223,7 @@
       $("#scan-form button").disabled = false;
     } else {
       $("#kiosk-card-input").disabled = false;
-      $("#kiosk-scan-form button").disabled = false;
+      
     }
   }
 
